@@ -46,22 +46,47 @@
     }
   }
 
+  function norm(v) {
+    return String(v ?? '').trim().toLowerCase();
+  }
+
   function itemKey(item, keyName) {
     if (!item || typeof item !== 'object') return String(item);
+
+    if (item.id || item.uid || item.codigo) {
+      return `${keyName}:${item.id || item.uid || item.codigo}`;
+    }
+
     if (keyName === 'savedQuotes') {
-      const cliente = String(item.client || item.cliente || '').trim().toLowerCase();
-      const projeto = String(item.project || item.projeto || item.title || '').trim().toLowerCase();
-      const data = String(item.date || item.data || '').trim();
-      const total = String(item.total ?? item.valor ?? '');
+      const cliente = norm(item.client || item.cliente);
+      const projeto = norm(item.project || item.projeto || item.title);
+      const data = norm(item.date || item.data);
+      const total = norm(item.total ?? item.valor);
       if (cliente || projeto || total) return `quote:${cliente}|${projeto}|${data}|${total}`;
     }
-    return item.id || item.uid || item.codigo || JSON.stringify(item);
+
+    if (keyName === 'incomes') {
+      const origem = norm(item.source || item.origin || item.client || item.title || item.label);
+      const data = norm(item.date || item.data || item.createdAt);
+      const valor = norm(item.amount ?? item.value ?? item.total);
+      return `income:${origem}|${data}|${valor}`;
+    }
+
+    if (keyName === 'bills' || keyName === 'debts' || keyName === 'buckets') {
+      const nome = norm(item.name || item.title || item.label);
+      const venc = norm(item.dueDate || item.date || item.account || item.bank);
+      const valor = norm(item.amount ?? item.value ?? item.balance ?? item.total);
+      return `${keyName}:${nome}|${venc}|${valor}`;
+    }
+
+    return `${keyName}:${JSON.stringify(item)}`;
   }
 
   function mergeArraysByKey(a, b, keyName) {
     const arrA = Array.isArray(a) ? a : [];
     const arrB = Array.isArray(b) ? b : [];
     const map = new Map();
+
     const put = (item) => {
       if (!item || typeof item !== 'object') return;
       const key = itemKey(item, keyName);
@@ -71,9 +96,12 @@
         const prev = map.get(key);
         const tPrev = new Date(prev.updatedAt || prev.updated_at || 0).getTime();
         const tNext = new Date(item.updatedAt || item.updated_at || 0).getTime();
-        if (tNext >= tPrev) map.set(key, Object.assign({}, prev, item));
+        if (tNext >= tPrev) {
+          map.set(key, Object.assign({}, prev, item));
+        }
       }
     };
+
     arrA.forEach(put);
     arrB.forEach(put);
     return Array.from(map.values());
@@ -86,6 +114,7 @@
 
     const merged = Object.assign({}, remoteObj, localObj);
     const keys = new Set([...Object.keys(remoteObj || {}), ...Object.keys(localObj || {})]);
+
     keys.forEach((k) => {
       const lv = localObj[k];
       const rv = remoteObj[k];
@@ -95,6 +124,7 @@
         merged[k] = Object.assign({}, rv, lv);
       }
     });
+
     return merged;
   }
 
@@ -112,13 +142,14 @@
     }
   }
 
-  async function pushRemote(payloadObj) {
+  async function pushRemote(payloadObj, useKeepalive = false) {
     if (!payloadObj || typeof payloadObj !== 'object') return false;
     try {
       const res = await fetch(
         SUPABASE_URL + '/rest/v1/' + TABLE + '?on_conflict=id',
         {
           method: 'POST',
+          keepalive: Boolean(useKeepalive),
           headers: hdrs({
             'Content-Type': 'application/json',
             Prefer: 'resolution=merge-duplicates,return=minimal'
@@ -141,7 +172,7 @@
     setStatus('Salvando');
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(async () => {
-      const ok = await pushRemote(lastPayload);
+      const ok = await pushRemote(lastPayload, false);
       setStatus(ok ? 'Sincronizado' : 'Offline');
       debounceTimer = null;
     }, DEBOUNCE_MS);
@@ -174,14 +205,21 @@
       isApplyingRemote = true;
       try {
         localStorage.setItem(STORAGE_KEY, mergedStr);
-        if (window.PF && PF.render) PF.render();
+        if (window.PF && typeof PF.render === 'function') PF.render();
       } catch {}
       isApplyingRemote = false;
     }
 
     lastPayload = merged;
-    const ok = await pushRemote(merged);
+    const ok = await pushRemote(merged, false);
     setStatus(ok ? 'Sincronizado' : 'Offline');
+  }
+
+  function flushOnExit() {
+    const merged = mergeState(readLocalState(), lastPayload);
+    if (!merged) return;
+    lastPayload = merged;
+    pushRemote(merged, true);
   }
 
   async function initSync() {
@@ -190,10 +228,20 @@
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'hidden') {
-        if (window.PF && PF.sync && PF.sync.now) PF.sync.now();
+        if (debounceTimer) clearTimeout(debounceTimer);
+        flushOnExit();
       } else {
         pullAndMerge();
       }
+    });
+
+    window.addEventListener('pagehide', () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      flushOnExit();
+    });
+
+    window.addEventListener('focus', () => {
+      pullAndMerge();
     });
   }
 
@@ -204,7 +252,7 @@
       if (debounceTimer) clearTimeout(debounceTimer);
       setStatus('Salvando');
       const merged = mergeState(readLocalState(), lastPayload);
-      const ok = await pushRemote(merged);
+      const ok = await pushRemote(merged, false);
       setStatus(ok ? 'Sincronizado' : 'Offline');
       return ok;
     }

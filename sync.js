@@ -255,8 +255,13 @@
   }
 
   function clearConfirmedTombstones(state) {
-    if (!state || !state.deleted_ids) return;
-    Object.keys(state.deleted_ids).forEach((k) => { state.deleted_ids[k] = []; });
+    if (!state) return;
+    if (state.deleted_ids) {
+      Object.keys(state.deleted_ids).forEach((k) => { state.deleted_ids[k] = []; });
+    }
+    if (window.PF && window.PF.state && window.PF.state.deleted_ids) {
+      Object.keys(window.PF.state.deleted_ids).forEach((k) => { window.PF.state.deleted_ids[k] = []; });
+    }
   }
 
   function schedulePush(payloadObj) {
@@ -310,7 +315,10 @@
       isApplyingRemote = true;
       try {
         localStorage.setItem(STORAGE_KEY, mergedStr);
-        if (window.PF && typeof PF.render === 'function') PF.render();
+        if (window.PF) {
+          if (window.PF.state) Object.assign(window.PF.state, merged);
+          if (typeof PF.render === 'function') PF.render();
+        }
       } catch {}
       isApplyingRemote = false;
     }
@@ -360,6 +368,7 @@
       setStatus('Salvando');
       const merged = prepareState(mergeState(readLocalState(), lastPayload));
       applyTombstones(merged);
+      if (window.PF && window.PF.state) Object.assign(window.PF.state, merged);
       const ok = await pushRemote(merged, false);
       if (ok && merged) clearConfirmedTombstones(merged);
       setStatus(ok ? 'Sincronizado' : 'Offline');

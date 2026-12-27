@@ -68,6 +68,7 @@ window.PF = (() => {
         { id: 'd_lucas_gimbal', name: 'Lucas — Gimbal (YouTube)', original: 600.00, balance: 600.00, note: 'Abatimento por serviço (permuta), fora do caixa normal.', mode: 'service', logs: [] },
       ],
       incomes: [],
+      exits: [],
       quoteDraft: {
         client: '',
         project: '',

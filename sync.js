@@ -7,7 +7,7 @@
   const DEBOUNCE_MS = 1200;
   const STORAGE_KEY = 'pimentafin_v2_state';
 
-  const COLLECTIONS = ['buckets', 'bills', 'receivables', 'debts', 'incomes', 'savedQuotes'];
+  const COLLECTIONS = ['buckets', 'bills', 'receivables', 'debts', 'incomes', 'exits', 'savedQuotes'];
 
   let status = 'Sincronizado';
   let debounceTimer = null;
@@ -322,10 +322,27 @@
     if (localState) { localState.deleted_ids = allDeletedIds; applyTombstones(localState); }
     if (remotePayload) { remotePayload.deleted_ids = allDeletedIds; applyTombstones(remotePayload); }
 
+    const beforeCounts = {};
+    COLLECTIONS.forEach((k) => { beforeCounts[k] = Array.isArray(localState?.[k]) ? localState[k].length : 0; });
+
     const merged = mergeState(localState, remotePayload);
     if (!merged) return;
     prepareState(merged);
     applyTombstones(merged);
+
+    const removedIds = {};
+    COLLECTIONS.forEach((k) => {
+      const localArr = Array.isArray(localState?.[k]) ? localState[k] : [];
+      const mergedArr = Array.isArray(merged[k]) ? merged[k] : [];
+      const localIds = new Set(localArr.map((it) => it && it.id).filter(Boolean));
+      const mergedIds = new Set(mergedArr.map((it) => it && it.id).filter(Boolean));
+      const removed = [...localIds].filter((id) => !mergedIds.has(id));
+      if (removed.length) removedIds[k] = removed;
+    });
+    const afterCounts = {};
+    COLLECTIONS.forEach((k) => { afterCounts[k] = Array.isArray(merged[k]) ? merged[k].length : 0; });
+
+    console.log('[PimentaFin/sync] pullAndMerge:', JSON.stringify({ beforeCounts, afterCounts, removedIds, mergedSavedQuotes: merged.savedQuotes ? merged.savedQuotes.length : 0 }));
 
     const mergedStr = JSON.stringify(merged);
     const localStr = JSON.stringify(localState || {});
@@ -391,6 +408,16 @@
       if (ok && merged) clearConfirmedTombstones(merged);
       setStatus(ok ? 'Sincronizado' : 'Offline');
       return ok;
+    },
+    forceSync: async () => {
+      setStatus('Salvando');
+      await pullAndMerge();
+      setStatus('Sincronizado');
+    },
+    clearLocalCache: async () => {
+      try { localStorage.removeItem(STORAGE_KEY); } catch {}
+      setStatus('Sincronizado');
+      if (window.PF && typeof PF.render === 'function') PF.render();
     }
   };
 

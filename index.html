@@ -112,6 +112,7 @@
             <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
           </button>
           <span id="sync-status" title="Sincronizacao Supabase" class="px-2 py-1 rounded text-[10px] font-medium border bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50">Sincronizado</span>
+          <span id="sync-rev" title="Revisao de sincronizacao (incrementa a cada pull/push)" class="px-2 py-1 rounded text-[10px] font-medium border bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-600 ml-1">#0</span>
           <button id="btn-clear-cache" title="Limpar cache local e recarregar" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition" onclick="PF.sync && PF.sync.clearLocalCache ? PF.sync.clearLocalCache() : null">
             <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
           </button>

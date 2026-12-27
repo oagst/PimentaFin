@@ -12,8 +12,15 @@
   let status = 'Sincronizado';
   let debounceTimer = null;
   let lastPayload = null;
+let syncRev = 0;
   let isApplyingRemote = false;
   const statusEl = document.getElementById('sync-status');
+const revEl = document.getElementById('sync-rev');
+
+function bumpRev() {
+  syncRev++;
+  if (revEl) revEl.textContent = '#' + syncRev;
+}
 
   function setStatus(s) {
     status = s;
@@ -272,6 +279,7 @@
       const ok = await pushRemote(lastPayload, false);
       if (ok && lastPayload) clearConfirmedTombstones(lastPayload);
       setStatus(ok ? 'Sincronizado' : 'Offline');
+      if (ok) bumpRev();
       debounceTimer = null;
     }, DEBOUNCE_MS);
   }
@@ -362,6 +370,7 @@
     const ok = await pushRemote(merged, false);
     if (ok && merged) clearConfirmedTombstones(merged);
     setStatus(ok ? 'Sincronizado' : 'Offline');
+    if (ok) bumpRev();
   }
 
   function flushOnExit() {
@@ -407,6 +416,7 @@
       const ok = await pushRemote(merged, false);
       if (ok && merged) clearConfirmedTombstones(merged);
       setStatus(ok ? 'Sincronizado' : 'Offline');
+      if (ok) bumpRev();
       return ok;
     },
     forceSync: async () => {

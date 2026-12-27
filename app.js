@@ -105,6 +105,9 @@ window.PF = (() => {
         const p = JSON.parse(raw);
         if (p && Array.isArray(p.buckets) && Array.isArray(p.debts)) {
           if (!p.deleted_ids || typeof p.deleted_ids !== 'object') p.deleted_ids = {};
+          if (!Array.isArray(p.incomes)) p.incomes = [];
+          if (!Array.isArray(p.exits)) p.exits = [];
+          if (!Array.isArray(p.savedQuotes)) p.savedQuotes = [];
           return p;
         }
       }

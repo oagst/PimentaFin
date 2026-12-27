@@ -1006,7 +1006,7 @@
           sq.client === q.client && sq.project === q.project && sq.total === t.total && sq.createdAt === PF.todayISO()
         );
         if (jaExiste) { PF.toast('Orçamento duplicado ignorado.'); PF.render(); return; }
-        PF.state.savedQuotes.push({ id: PF.uid(), client: q.client, project: q.project, total: t.total, createdAt: PF.todayISO(), status: 'Enviado' });
+        PF.state.savedQuotes.push({ id: PF.uid(), client: q.client, project: q.project, total: t.total, createdAt: PF.todayISO(), status: 'Enviado', updatedAt: new Date().toISOString() });
         PF.saveState(); PF.toast('Orçamento salvo!'); PF.render();
       }));
 

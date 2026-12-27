@@ -1,10 +1,10 @@
-/* PimentaFin - sync.js : sincronizacao Supabase + localStorage (fallback) */
+/* PimentaFin - sync.js : sincronizacao Supabase + merge seguro + localStorage */
 (() => {
   const SUPABASE_URL = 'https://toieynyfhwzyxvitleja.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_JTSwt7iqz8HpkCwEKCEXDg_Ykztnei0';
   const TABLE = 'pimentafin_state';
   const ROW_ID = 'augusto_pimentafin';
-  const DEBOUNCE_MS = 1500;
+  const DEBOUNCE_MS = 1200;
   const STORAGE_KEY = 'pimentafin_v2_state';
 
   let status = 'Sincronizado';
@@ -46,18 +46,51 @@
     }
   }
 
-  function getAppState() {
-    const ls = readLocalState();
-    if (ls && typeof ls === 'object') return ls;
-    if (window.PF && PF.state && typeof PF.state === 'object') return PF.state;
-    return null;
+  function mergeArraysByKey(a, b) {
+    const arrA = Array.isArray(a) ? a : [];
+    const arrB = Array.isArray(b) ? b : [];
+    const map = new Map();
+    const put = (item, idx, prefix) => {
+      if (!item || typeof item !== 'object') return;
+      const key = item.id || item.uid || item.codigo || (prefix + ':' + idx + ':' + JSON.stringify(item));
+      if (!map.has(key)) {
+        map.set(key, item);
+      } else {
+        const prev = map.get(key);
+        const tPrev = new Date(prev.updatedAt || prev.updated_at || 0).getTime();
+        const tNext = new Date(item.updatedAt || item.updated_at || 0).getTime();
+        if (tNext >= tPrev) map.set(key, Object.assign({}, prev, item));
+      }
+    };
+    arrA.forEach((it, i) => put(it, i, 'a'));
+    arrB.forEach((it, i) => put(it, i, 'b'));
+    return Array.from(map.values());
+  }
+
+  function mergeState(localObj, remoteObj) {
+    if (!localObj && !remoteObj) return null;
+    if (!localObj) return remoteObj;
+    if (!remoteObj) return localObj;
+
+    const merged = Object.assign({}, remoteObj, localObj);
+    const keys = new Set([...Object.keys(remoteObj || {}), ...Object.keys(localObj || {})]);
+    keys.forEach((k) => {
+      const lv = localObj[k];
+      const rv = remoteObj[k];
+      if (Array.isArray(lv) || Array.isArray(rv)) {
+        merged[k] = mergeArraysByKey(rv, lv);
+      } else if (lv && rv && typeof lv === 'object' && typeof rv === 'object') {
+        merged[k] = Object.assign({}, rv, lv);
+      }
+    });
+    return merged;
   }
 
   async function fetchRemote() {
     try {
       const res = await fetch(
         SUPABASE_URL + '/rest/v1/' + TABLE + '?id=eq.' + encodeURIComponent(ROW_ID) + '&select=id,payload,updated_at',
-        { headers: hdrs() }
+        { headers: hdrs(), cache: 'no-store' }
       );
       if (!res.ok) return null;
       const data = await res.json();
@@ -116,26 +149,40 @@
     }, 1000);
   }
 
-  async function initSync() {
-    const localState = getAppState();
+  async function pullAndMerge() {
+    const localState = readLocalState();
     const remote = await fetchRemote();
     const remotePayload = remote && remote.payload && !remote.payload.teste ? remote.payload : null;
+    const merged = mergeState(localState, remotePayload);
+    if (!merged) return;
 
-    if (remotePayload) {
+    const mergedStr = JSON.stringify(merged);
+    const localStr = JSON.stringify(localState || {});
+    if (mergedStr !== localStr) {
       isApplyingRemote = true;
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(remotePayload));
+        localStorage.setItem(STORAGE_KEY, mergedStr);
         if (window.PF && PF.render) PF.render();
       } catch {}
       isApplyingRemote = false;
-      setStatus('Sincronizado');
-    } else if (localState) {
-      setStatus('Salvando');
-      const ok = await pushRemote(localState);
-      setStatus(ok ? 'Sincronizado' : 'Offline');
     }
 
+    lastPayload = merged;
+    const ok = await pushRemote(merged);
+    setStatus(ok ? 'Sincronizado' : 'Offline');
+  }
+
+  async function initSync() {
+    await pullAndMerge();
     watchLocal();
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        if (window.PF && PF.sync && PF.sync.now) PF.sync.now();
+      } else {
+        pullAndMerge();
+      }
+    });
   }
 
   window.PF = window.PF || {};
@@ -144,8 +191,8 @@
     now: async () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       setStatus('Salvando');
-      const payloadObj = lastPayload || getAppState();
-      const ok = await pushRemote(payloadObj);
+      const merged = mergeState(readLocalState(), lastPayload);
+      const ok = await pushRemote(merged);
       setStatus(ok ? 'Sincronizado' : 'Offline');
       return ok;
     }

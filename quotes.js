@@ -322,6 +322,8 @@
       const projResPessoal = alloc(rem * 0.35);
       const projDia = alloc(rem * 0.50);
       const projLazer = rem;
+      const nubankPix = Number((t.facShare + projFatura + projResPessoal + projDia + projLazer).toFixed(2));
+      const interPix = Number(projReinv.toFixed(2));
 
       return `
         <div class="space-y-6 fade-in">
@@ -580,6 +582,28 @@
                   <span class="text-xs font-bold uppercase tracking-wider text-emerald-500">Para onde vai essa grana (só meu)</span>
                   <i data-lucide="lock" class="w-3.5 h-3.5 text-emerald-500"></i>
                 </div>
+                <div class="grid grid-cols-2 gap-2 text-xs mb-3">
+                  <div class="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20">
+                    <p class="text-blue-600 dark:text-blue-400 font-semibold">Pix Nubank</p>
+                    <div class="flex items-baseline gap-1">
+                      <span class="text-sm font-bold tabular text-blue-600 dark:text-blue-400">${PF.fmtBRL(nubankPix)}</span>
+                      <button data-copy-pix-nubank data-pix-value="${nubankPix.toFixed(2)}" class="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 hover:bg-blue-500 hover:text-white text-[10px] font-semibold transition flex items-center gap-1" title="Copiar valor Pix Nubank">
+                        <i data-lucide="copy" class="w-3 h-3"></i> Copiar
+                      </button>
+                    </div>
+                    <p class="text-[10px] text-slate-500 mt-1">Faculdade + caixinhas Nubank</p>
+                  </div>
+                  <div class="p-2.5 rounded-xl bg-orange-500/10 border border-orange-500/20">
+                    <p class="text-orange-600 dark:text-orange-400 font-semibold">Pix Inter</p>
+                    <div class="flex items-baseline gap-1">
+                      <span class="text-sm font-bold tabular text-orange-600 dark:text-orange-400">${PF.fmtBRL(interPix)}</span>
+                      <button data-copy-pix-inter data-pix-value="${interPix.toFixed(2)}" class="p-1.5 rounded-lg bg-orange-500/10 text-orange-600 hover:bg-orange-500 hover:text-white text-[10px] font-semibold transition flex items-center gap-1" title="Copiar valor Pix Inter">
+                        <i data-lucide="copy" class="w-3 h-3"></i> Copiar
+                      </button>
+                    </div>
+                    <p class="text-[10px] text-slate-500 mt-1">Caixinhas Inter</p>
+                  </div>
+                </div>
                 <div class="grid grid-cols-2 gap-2 text-xs">
                   <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
                     <p class="text-emerald-600 dark:text-emerald-400 font-semibold">1/3 Faculdade</p>
@@ -748,6 +772,13 @@
       document.querySelectorAll('[data-copy-script]').forEach(btn => btn.addEventListener('click', () => {
         PF.copyText(NEGOTIATION_SCRIPTS[Number(btn.dataset.copyScript)] || '');
       }));
+
+      document.querySelectorAll('[data-copy-pix-nubank]').forEach(btn => {
+        btn.addEventListener('click', () => PF.copyText(btn.dataset.pixValue || ''));
+      });
+      document.querySelectorAll('[data-copy-pix-inter]').forEach(btn => {
+        btn.addEventListener('click', () => PF.copyText(btn.dataset.pixValue || ''));
+      });
 
       document.querySelectorAll('[data-action="open-create-pkg-modal"]').forEach(btn => btn.addEventListener('click', () => {
         openCreatePackageModal(PF.state.quoteDraft);

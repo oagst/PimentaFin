@@ -10,7 +10,6 @@
   let status = 'Sincronizado';
   let debounceTimer = null;
   let lastPayload = null;
-  let localUpdatedAt = null;
   let isApplyingRemote = false;
 
   const statusEl = document.getElementById('sync-status');
@@ -37,6 +36,23 @@
     }, extra || {});
   }
 
+  function readLocalState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return null;
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+
+  function getAppState() {
+    const ls = readLocalState();
+    if (ls && typeof ls === 'object') return ls;
+    if (window.PF && PF.state && typeof PF.state === 'object') return PF.state;
+    return null;
+  }
+
   async function fetchRemote() {
     try {
       const res = await fetch(
@@ -52,6 +68,7 @@
   }
 
   async function pushRemote(payloadObj) {
+    if (!payloadObj || typeof payloadObj !== 'object') return false;
     try {
       const res = await fetch(
         SUPABASE_URL + '/rest/v1/' + TABLE + '?on_conflict=id',
@@ -87,44 +104,38 @@
 
   function watchLocal() {
     let current = localStorage.getItem(STORAGE_KEY);
-    if (current) localUpdatedAt = Date.now();
     setInterval(() => {
       if (isApplyingRemote) return;
       try {
         const next = localStorage.getItem(STORAGE_KEY);
         if (next !== current) {
           current = next;
-          localUpdatedAt = Date.now();
-          if (next) {
-            try { schedulePush(JSON.parse(next)); } catch {}
-          }
+          if (next) schedulePush(JSON.parse(next));
         }
       } catch {}
     }, 1000);
   }
 
   async function initSync() {
-    try {
-      const remote = await fetchRemote();
-      const remoteTs = remote && remote.updated_at ? new Date(remote.updated_at).getTime() : 0;
-      if (remote && remote.payload && remoteTs > (localUpdatedAt || 0)) {
-        isApplyingRemote = true;
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(remote.payload));
+    const localState = getAppState();
+    const remote = await fetchRemote();
+    const remotePayload = remote && remote.payload && !remote.payload.teste ? remote.payload : null;
+
+    if (remotePayload) {
+      isApplyingRemote = true;
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(remotePayload));
         if (window.PF && PF.render) PF.render();
-        isApplyingRemote = false;
-        setStatus('Sincronizado');
-        if (window.PF && PF.toast) PF.toast('Estado sincronizado da nuvem', 'info');
-      }
-    } catch {
+      } catch {}
       isApplyingRemote = false;
+      setStatus('Sincronizado');
+    } else if (localState) {
+      setStatus('Salvando');
+      const ok = await pushRemote(localState);
+      setStatus(ok ? 'Sincronizado' : 'Offline');
     }
 
     watchLocal();
-
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) schedulePush(JSON.parse(raw));
-    } catch {}
   }
 
   window.PF = window.PF || {};
@@ -133,15 +144,10 @@
     now: async () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       setStatus('Salvando');
-      try {
-        const payloadObj = lastPayload || JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-        const ok = await pushRemote(payloadObj);
-        setStatus(ok ? 'Sincronizado' : 'Offline');
-        return ok;
-      } catch {
-        setStatus('Offline');
-        return false;
-      }
+      const payloadObj = lastPayload || getAppState();
+      const ok = await pushRemote(payloadObj);
+      setStatus(ok ? 'Sincronizado' : 'Offline');
+      return ok;
     }
   };
 

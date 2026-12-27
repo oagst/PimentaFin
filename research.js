@@ -14,29 +14,26 @@
     { id: 'outros', label: 'Outros', color: 'slate' },
   ];
 
-  const STORE_BY_LINK = [
-    { test: /amazon/i, name: 'Amazon' },
-    { test: /magazineluiza|magalu/i, name: 'Magazine Luiza' },
-    { test: /mercadolivre/i, name: 'Mercado Livre' },
-    { test: /americanas/i, name: 'Americanas' },
-    { test: /submarino/i, name: 'Submarino' },
-    { test: /shoptime/i, name: 'Shoptime' },
-    { test: /ebay/i, name: 'eBay' },
-    { test: /aliexpress/i, name: 'AliExpress' },
-    { test: /shein/i, name: 'SHEIN' },
-    { test: /shopee/i, name: 'Shopee' },
-  ];
+  const STORES = ['Mercado Livre', 'Shopee', 'Shein', 'AliExpress', 'Outros'];
+  const LOCAL_SEED_STORES = ['Frajola', 'Cretella', 'Outros'];
 
-  function detectStore(link) {
-    if (!link) return '';
-    const found = STORE_BY_LINK.find(s => s.test.test(link));
-    return found ? found.name : 'Outros';
+  function detectStoreByLink(link) {
+    if (!link) return 'Outros';
+    const l = String(link).toLowerCase();
+    if (/mercadolivre/i.test(l)) return 'Mercado Livre';
+    if (/shopee/i.test(l)) return 'Shopee';
+    if (/shein/i.test(l)) return 'Shein';
+    if (/aliexpress/i.test(l)) return 'AliExpress';
+    return 'Outros';
   }
 
   function defaultState() {
     return {
       activeArea: 'profissional',
       items: [],
+      localPrices: [],
+      usedStoreNames: [],
+      forecast: 0,
     };
   }
 
@@ -49,7 +46,6 @@
         const p = JSON.parse(raw);
         if (p && Array.isArray(p.items)) return p;
       }
-      // Migracao automatica do storage legado
       const legacy = localStorage.getItem(LEGACY_KEY);
       if (legacy) {
         const p = JSON.parse(legacy);
@@ -80,25 +76,20 @@
     return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(n) || 0);
   }
 
-  function areaOf(id) {
-    return AREAS.find(a => a.id === id) || AREAS[0];
-  }
-
-  function catOf(id) {
-    return CATEGORIES.find(c => c.id === id) || CATEGORIES[3];
-  }
+  function areaOf(id) { return AREAS.find(a => a.id === id) || AREAS[0]; }
+  function catOf(id) { return CATEGORIES.find(c => c.id === id) || CATEGORIES[3]; }
 
   function itemsOfArea(areaId) {
     return (researchState.items || []).filter(i => i.area === areaId);
   }
 
+  function localPricesOfArea(areaId) {
+    return (researchState.localPrices || []).filter(lp => lp.area === areaId);
+  }
+
   function groupByStore(items) {
     const map = new Map();
-    items.forEach(it => {
-      const key = it.store || 'Outros';
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(it);
-    });
+    items.forEach(it => { const key = it.store || 'Outros'; if (!map.has(key)) map.set(key, []); map.get(key).push(it); });
     return map;
   }
 
@@ -114,16 +105,23 @@
     const map = new Map();
     items.forEach(it => {
       const c = it.category || 'outros';
-      if (!map.has(c) || (Number(it.price) || 0) < (Number(map.get(c).price) || 0)) {
-        map.set(c, it);
-      }
+      if (!map.has(c) || (Number(it.price) || 0) < (Number(map.get(c).price) || 0)) map.set(c, it);
     });
     return map;
   }
 
-  function weeklySimulation(items) {
-    const total = grandTotal(items);
-    return Number((total * 4.33).toFixed(2));
+  function weeklySimulation(items) { return Number((grandTotal(items) * 4.33).toFixed(2)); }
+
+  function freqMultiplier(freq) { return freq === 'dia' ? 30 : freq === 'semana' ? 4.33 : 1; }
+  function localItemMonthly(lp) { return Number(((Number(lp.price) || 0) * (Number(lp.qty) || 1) * freqMultiplier(lp.freq)).toFixed(2)); }
+  function localMonthlyTotal(areaId) { return localPricesOfArea(areaId).reduce((s, lp) => s + localItemMonthly(lp), 0); }
+
+  function cheapestLocalByItem(lps) {
+    const map = new Map();
+    lps.forEach(lp => {
+      if (!map.has(lp.item) || localItemMonthly(lp) < localItemMonthly(map.get(lp.item))) map.set(lp.item, lp);
+    });
+    return map;
   }
 
   PF.register('research', {
@@ -134,9 +132,12 @@
       const cheapest = cheapestByCategory(items);
       const weekly = weeklySimulation(items);
 
+      const lps = localPricesOfArea(researchState.activeArea);
+      const localTotal = localMonthlyTotal(researchState.activeArea);
+      const cheapestLocal = cheapestLocalByItem(lps);
+
       return `
-        <div class="space-y-6 fade-in">
-          <!-- Header + seletor de area -->
+        <div class="space-y-4 fade-in">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 class="text-lg font-bold">Pesquisa & Preços</h2>
@@ -154,14 +155,13 @@
             </div>
           </div>
 
-          <!-- Area atual: banco vinculado -->
           <div class="px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-800/60 text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-2">
             <span class="w-2 h-2 rounded-full ${area.color === 'orange' ? 'bg-orange-500' : 'bg-emerald-500'}"></span>
             ${area.label} — Banco <strong>${area.bank}</strong>
           </div>
 
-          <!-- Form adicionar oferta -->
-          <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+          <!-- Carrinho de pesquisa -->
+          <div class="p-4 rounded-2xl squircle-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
             <h3 class="font-semibold text-sm">Adicionar oferta</h3>
             <form id="form-research-item" class="space-y-3">
               <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -177,7 +177,16 @@
                 </div>
                 <div>
                   <label class="block text-[10px] font-medium text-slate-500 mb-1">Loja (detecta pelo link)</label>
-                  <input name="store" id="res-store" placeholder="Ou digite 'Outros'" class="w-full px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm" />
+                  <select name="store" id="res-store" class="w-full px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm">
+                    ${STORES.map(s => `<option value="${s}">${s}</option>`).join('')}
+                  </select>
+                </div>
+                <div id="res-store-custom-wrap" class="hidden">
+                  <label class="block text-[10px] font-medium text-slate-500 mb-1">Nome da loja (Outros)</label>
+                  <input name="storeCustom" id="res-store-custom" list="res-store-suggestions" placeholder="Ex.: Lucas" class="w-full px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm" />
+                  <datalist id="res-store-suggestions">
+                    ${researchState.usedStoreNames.map(s => `<option value="${PF.esc(s)}">`).join('')}
+                  </datalist>
                 </div>
                 <div>
                   <label class="block text-[10px] font-medium text-slate-500 mb-1">Link (opcional)</label>
@@ -225,7 +234,7 @@
                   ${Array.from(byStore.entries()).map(([store, storeItems]) => {
                     const sub = storeSubtotal(storeItems);
                     return `
-                      <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+                      <div class="p-3 rounded-xl squircle-md bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
                         <div class="flex items-center justify-between gap-2">
                           <div class="flex items-center gap-2">
                             <span class="text-xs font-bold text-slate-600 dark:text-slate-300 truncate">${store}</span>
@@ -265,7 +274,7 @@
                     `;
                   }).join('')}
                 </div>
-                <div class="mt-2 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                <div class="mt-2 p-3 rounded-xl squircle-md bg-emerald-500/10 border border-emerald-500/20">
                   <div class="flex items-baseline justify-between gap-2">
                     <span class="text-xs font-bold text-emerald-700 dark:text-emerald-400">Subtotal total (area)</span>
                     <span class="text-sm font-bold tabular text-emerald-600 dark:text-emerald-400">${fmtBRL(grandTotal(items))}</span>
@@ -277,53 +286,135 @@
               `}
           </div>
 
-          <!-- Preços locais -->
+          <!-- Preços locais (seção separada) -->
           <div class="space-y-3">
-            <h3 class="font-semibold text-sm">Preços locais</h3>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <!-- Combo por lugar -->
-              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                <p class="text-[10px] font-bold uppercase text-slate-500 mb-2">Combo por lugar</p>
-                <div class="space-y-1.5 text-xs">
-                  ${Array.from(byStore.entries()).map(([store, storeItems]) => `
-                    <div class="flex justify-between gap-2">
-                      <span class="truncate text-slate-600 dark:text-slate-300">${PF.esc(store)}</span>
-                      <span class="font-semibold tabular text-right">${fmtBRL(storeSubtotal(storeItems))}</span>
-                    </div>
-                  `).join('') || '<p class="text-[10px] text-slate-400">Sem itens</p>'}
-                </div>
-              </div>
-              <!-- Mais barato da categoria -->
-              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                <p class="text-[10px] font-bold uppercase text-slate-500 mb-2">Mais barato por categoria</p>
-                <div class="space-y-1.5 text-xs">
-                  ${Array.from(cheapest.entries()).map(([catId, it]) => `
-                    <div class="flex justify-between gap-2">
-                      <span class="truncate text-slate-600 dark:text-slate-300">${catOf(catId).label}</span>
-                      <span class="font-semibold tabular text-right">${fmtBRL(it.price)}</span>
-                    </div>
-                    <div class="text-[10px] text-slate-400 truncate">${PF.esc(it.item)}</div>
-                  `).join('') || '<p class="text-[10px] text-slate-400">Sem itens</p>'}
-                </div>
-              </div>
-              <!-- Cenarios -->
-              <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                <p class="text-[10px] font-bold uppercase text-slate-500 mb-2">Cenarios (area atual)</p>
-                <div class="space-y-1.5 text-xs">
-                  <div class="flex justify-between gap-2">
-                    <span class="text-slate-600 dark:text-slate-300">Total atual</span>
-                    <span class="font-semibold tabular text-right">${fmtBRL(grandTotal(items))}</span>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-semibold text-sm">Preços locais</h3>
+              <span class="text-[10px] font-bold text-slate-400">${lps.length} item(ns)</span>
+            </div>
+
+            <!-- Cadastro -->
+            <div class="p-3 rounded-xl squircle-md bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-2">
+              <form id="form-local-price" class="space-y-2">
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label class="text-[10px] font-medium text-slate-500 mb-1">Local</label>
+                    <input name="lpLocal" placeholder="Ex.: Faculdade" class="w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs tabular" />
                   </div>
-                  <div class="flex justify-between gap-2">
-                    <span class="text-slate-600 dark:text-slate-300">Mensal (× 4,33)</span>
-                    <span class="font-semibold tabular text-right">${fmtBRL(weekly)}</span>
+                  <div>
+                    <label class="text-[10px] font-medium text-slate-500 mb-1">Estabelecimento</label>
+                    <select name="lpStore" class="w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs tabular">
+                      ${LOCAL_SEED_STORES.map(s => `<option value="${s}">${s}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div id="lpStoreCustomWrap" class="hidden">
+                    <label class="text-[10px] font-medium text-slate-500 mb-1">Nome do estabelecimento</label>
+                    <input name="lpStoreCustom" placeholder="Ex.: Padaria" class="w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs tabular" />
+                  </div>
+                  <div>
+                    <label class="text-[10px] font-medium text-slate-500 mb-1">Item</label>
+                    <input name="lpItem" placeholder="Ex.: Salgado" class="w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs tabular" />
+                  </div>
+                  <div>
+                    <label class="text-[10px] font-medium text-slate-500 mb-1">Preço (R$)</label>
+                    <input name="lpPrice" type="number" step="0.01" min="0" placeholder="0,00" class="w-full px-2 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right text-xs tabular" />
                   </div>
                 </div>
+                <div class="flex justify-end">
+                  <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold">Adicionar item</button>
+                </div>
+              </form>
+            </div>
+
+            <!-- Tabela visível -->
+            <div class="p-3 rounded-xl squircle-md bg-white dark:bg-slate-800 border border-slate-100 dark:border-slate-700 space-y-2">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] font-bold uppercase text-slate-500">Itens cadastrados</span>
+                <button id="btn-seed-local" class="text-[10px] font-semibold text-slate-500 hover:text-rose-500 underline underline-offset-4" ${lps.length ? 'disabled' : ''}>
+                  Carregar semente inicial
+                </button>
               </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-sm text-left border-collapse">
+                  <thead>
+                    <tr class="border-b border-slate-200 dark:border-slate-700/60">
+                      <th class="pb-1.5 text-[10px] font-semibold text-slate-400">Local</th>
+                      <th class="pb-1.5 text-[10px] font-semibold text-slate-400">Estabelecimento</th>
+                      <th class="pb-1.5 text-[10px] font-semibold text-slate-400">Item</th>
+                      <th class="pb-1.5 text-[10px] font-semibold text-slate-400 text-right">Preço</th>
+                      <th class="pb-1.5 text-[10px] font-semibold text-slate-400 text-right">Ação</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${lps.length ? lps.map(lp => {
+                      const isCheapest = cheapestLocal.has(lp.item) && cheapestLocal.get(lp.item).id === lp.id;
+                      return `
+                        <tr class="border-b border-slate-100 dark:border-slate-700/40 ${isCheapest ? 'bg-emerald-500/10' : ''}">
+                          <td class="py-1.5 text-[10px] truncate max-w-[80px]">${PF.esc(lp.local || '')}</td>
+                          <td class="py-1.5 text-[10px] truncate max-w-[100px]">${PF.esc(lp.store)}</td>
+                          <td class="py-1.5 text-[10px] truncate max-w-[100px] ${isCheapest ? 'font-bold' : ''}">${PF.esc(lp.item)}</td>
+                          <td class="py-1.5 text-[10px] tabular text-right">${fmtBRL(Number(lp.price))}</td>
+                          <td class="py-1.5 text-[10px] text-right">
+                            <button data-lp-edit="${lp.id}" class="mr-1 p-1 rounded hover:bg-amber-500/10 text-amber-500" title="Editar"><i data-lucide="pencil" class="w-3 h-3"></i></button>
+                            <button data-lp-del="${lp.id}" class="p-1 rounded hover:bg-rose-500/10 text-rose-500" title="Excluir"><i data-lucide="trash-2" class="w-3 h-3"></i></button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('') : `
+                      <tr>
+                        <td colspan="5" class="py-3 text-center text-[10px] text-slate-400">Nenhum item cadastrado. Carregue a semente inicial ou adicione acima.</td>
+                      </tr>
+                    `}
+                  </tbody>
+                </table>
+              </div>
+              ${lps.length ? `<div class="flex justify-end gap-1 mt-1">
+                <button data-action="local-zero" class="px-2 py-1 rounded-lg bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white text-[10px] font-semibold transition">Zerar simulação</button>
+                <button data-action="local-add-forecast" class="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[10px] font-semibold transition">Adicionar à tabela geral</button>
+                <button data-action="local-launch" class="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[10px] font-semibold transition">Peguei hoje / Lançar futuro</button>
+              </div>` : ''}
+            </div>
+
+            <!-- Simulador separado -->
+            <div class="p-3 rounded-xl squircle-md bg-emerald-500/10 border border-emerald-500/20 space-y-2">
+              <h4 class="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400">Simulador de custo mensal</h4>
+              <form id="form-local-sim" class="space-y-2">
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <div>
+                    <label class="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 mb-1">Item</label>
+                    <select name="simLpId" class="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs tabular">
+                      ${lps.map(lp => `<option value="${lp.id}">${PF.esc(lp.item)} — ${PF.esc(lp.store)} (${fmtBRL(Number(lp.price))})</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 mb-1">Qtd</label>
+                    <input name="simQty" type="number" step="1" min="1" value="1" class="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right text-xs tabular" />
+                  </div>
+                  <div>
+                    <label class="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 mb-1">Frequência</label>
+                    <select name="simFreq" class="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs tabular">
+                      <option value="dia">por dia</option>
+                      <option value="semana">por semana</option>
+                      <option value="mes">por mês</option>
+                    </select>
+                  </div>
+                  <div class="flex items-end">
+                    <button type="submit" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-semibold">Calcular</button>
+                  </div>
+                </div>
+              </form>
+              <div id="sim-result" class="mt-1.5 p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                <p class="text-[10px] text-slate-500 dark:text-slate-400">Selecione um item e clique em Calcular para ver o custo mensal.</p>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <span class="text-xs font-bold text-slate-600 dark:text-slate-300">Custo mensal total (preços locais)</span>
+              <span class="text-sm font-bold tabular text-emerald-600 dark:text-emerald-400">${fmtBRL(localTotal)}</span>
             </div>
           </div>
 
-          <!-- Acoes de lancamento -->
+          <!-- Acoes de lancamento (carrinho) -->
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button data-action="research-launch-future" class="py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold text-sm transition flex items-center justify-center gap-2">
               <i data-lucide="clock" class="w-4 h-4"></i> Lançar nos gastos futuros
@@ -337,19 +428,43 @@
     },
 
     bind() {
-      // Detecta loja ao digitar link
+      const storeSel = document.getElementById('res-store');
+      const storeCustomWrap = document.getElementById('res-store-custom-wrap');
+      const storeCustom = document.getElementById('res-store-custom');
       const linkInp = document.getElementById('res-link');
-      const storeInp = document.getElementById('res-store');
-      if (linkInp && storeInp) {
+
+      if (storeSel && storeCustomWrap) {
+        storeSel.addEventListener('change', () => {
+          const show = storeSel.value === 'Outros';
+          storeCustomWrap.classList.toggle('hidden', !show);
+          if (!show) storeCustom.value = '';
+        });
+      }
+
+      if (linkInp && storeSel) {
         linkInp.addEventListener('change', () => {
-          const detected = detectStore(linkInp.value);
-          if (detected && (!storeInp.value || storeInp.value === 'Outros')) {
-            storeInp.value = detected;
+          const detected = detectStoreByLink(linkInp.value);
+          if (detected && detected !== 'Outros') {
+            storeSel.value = detected;
+            storeCustomWrap.classList.add('hidden');
+            storeCustom.value = '';
+          } else if (detected === 'Outros') {
+            storeSel.value = 'Outros';
+            storeCustomWrap.classList.remove('hidden');
           }
         });
       }
 
-      // Adicionar oferta
+      const lpStoreSel = document.getElementById('lpStore');
+      const lpStoreCustomWrap = document.getElementById('lpStoreCustomWrap');
+      const lpStoreCustom = document.getElementById('lpStoreCustom');
+      if (lpStoreSel && lpStoreCustomWrap) {
+        lpStoreSel.addEventListener('change', () => {
+          lpStoreCustomWrap.classList.toggle('hidden', lpStoreSel.value !== 'Outros');
+          if (lpStoreSel.value !== 'Outros') lpStoreCustom.value = '';
+        });
+      }
+
       const form = document.getElementById('form-research-item');
       if (form) {
         form.addEventListener('submit', (e) => {
@@ -360,30 +475,27 @@
           const price = Math.max(0, parseFloat(fd.get('price')) || 0);
           const qty = Math.max(1, parseInt(fd.get('qty'), 10) || 1);
           const installments = Math.max(1, Math.min(10, parseInt(fd.get('installments'), 10) || 1));
-          const store = String(fd.get('store') || '').trim() || detectStore(String(fd.get('link') || '')) || 'Outros';
+          let store = String(fd.get('store') || '').trim() || 'Outros';
+          if (store === 'Outros') {
+            const custom = String(fd.get('storeCustom') || '').trim();
+            if (custom) { store = custom; if (!researchState.usedStoreNames.includes(store)) researchState.usedStoreNames.push(store); }
+          }
           const group = String(fd.get('group') || '').trim() || null;
 
           researchState.items.push({
-            id: uid(),
-            area: researchState.activeArea,
-            category: fd.get('category') || 'outros',
-            item,
-            store,
-            link: String(fd.get('link') || '').trim() || null,
-            price,
-            qty,
-            installments,
-            group,
-            createdAt: todayISO(),
+            id: uid(), area: researchState.activeArea, category: fd.get('category') || 'outros', item, store,
+            link: String(fd.get('link') || '').trim() || null, price, qty, installments, group, createdAt: todayISO(),
           });
           saveResearchState();
           form.reset();
+          if (storeCustomWrap) storeCustomWrap.classList.add('hidden');
+          if (storeCustom) storeCustom.value = '';
+          if (storeSel) storeSel.value = STORES[0];
           PF.render();
           PF.toast('Oferta adicionada à pesquisa!');
         });
       }
 
-      // Troca de area
       document.querySelectorAll('[data-area]').forEach(btn => {
         btn.addEventListener('click', () => {
           researchState.activeArea = btn.dataset.area;
@@ -392,7 +504,6 @@
         });
       });
 
-      // Duplicar oferta
       document.querySelectorAll('[data-res-dup]').forEach(btn => {
         btn.addEventListener('click', () => {
           const it = researchState.items.find(x => x.id === btn.dataset.resDup);
@@ -404,7 +515,6 @@
         });
       });
 
-      // Remover oferta
       document.querySelectorAll('[data-res-del]').forEach(btn => {
         btn.addEventListener('click', () => {
           researchState.items = researchState.items.filter(x => x.id !== btn.dataset.resDel);
@@ -414,7 +524,6 @@
         });
       });
 
-      // Limpar loja
       document.querySelectorAll('[data-res-clear-store]').forEach(btn => {
         btn.addEventListener('click', () => {
           const store = btn.dataset.resClearStore;
@@ -425,24 +534,195 @@
         });
       });
 
-      // Lançar nos gastos futuros (→ bills com source: research)
+      // Local price form (cadastro)
+      const lpForm = document.getElementById('form-local-price');
+      if (lpForm) {
+        lpForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(lpForm);
+          const local = String(fd.get('lpLocal') || '').trim();
+          const item = String(fd.get('lpItem') || '').trim();
+          if (!local || !item) return;
+          let store = String(fd.get('lpStore') || '').trim() || 'Outros';
+          if (store === 'Outros') {
+            const custom = String(fd.get('lpStoreCustom') || '').trim();
+            if (custom) store = custom;
+          }
+          researchState.localPrices = researchState.localPrices || [];
+          researchState.localPrices.push({
+            id: uid(), area: researchState.activeArea, local, store, item,
+            price: Math.max(0, parseFloat(fd.get('lpPrice')) || 0),
+            createdAt: todayISO(),
+          });
+          saveResearchState();
+          lpForm.reset();
+          if (lpStoreCustomWrap) lpStoreCustomWrap.classList.add('hidden');
+          PF.render();
+          PF.toast('Item local adicionado!');
+        });
+      }
+
+      // Editar linha de preço local
+      document.querySelectorAll('[data-lp-edit]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const lp = researchState.localPrices.find(x => x.id === btn.dataset.lpEdit);
+          if (!lp) return;
+          const price = prompt('Novo preço para ' + lp.item + ' (R$):', String(lp.price));
+          if (price === null) return;
+          const p = Math.max(0, parseFloat(price) || 0);
+          if (p === 0 && price.trim() !== '') { PF.toast('Preço inválido.', 'error'); return; }
+          lp.price = p;
+          saveResearchState();
+          PF.render();
+          PF.toast('Preço atualizado!');
+        });
+      });
+
+      document.querySelectorAll('[data-lp-del]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          researchState.localPrices = researchState.localPrices.filter(x => x.id !== btn.dataset.lpDel);
+          saveResearchState();
+          PF.render();
+          PF.toast('Item local removido!');
+        });
+      });
+
+      // Simulador de custo mensal
+      const simForm = document.getElementById('form-local-sim');
+      const simResult = document.getElementById('sim-result');
+      if (simForm && simResult) {
+        simForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const fd = new FormData(simForm);
+          const lpId = fd.get('simLpId') || '';
+          const qty = Math.max(1, parseInt(fd.get('simQty'), 10) || 1);
+          const freq = fd.get('simFreq') || 'dia';
+          const lp = lps.find(x => x.id === lpId);
+          if (!lp) { simResult.innerHTML = '<p class="text-[10px] text-rose-500">Item não encontrado.</p>'; return; }
+          const mult = freqMultiplier(freq);
+          const custo = Number((Number(lp.price) * qty * mult).toFixed(2));
+          simResult.innerHTML = `
+            <p class="text-xs font-bold text-emerald-600 dark:text-emerald-400">${PF.esc(lp.item)} — ${PF.esc(lp.store)}</p>
+            <p class="text-[10px] text-slate-500 dark:text-slate-400">${fmtBRL(Number(lp.price))} x ${qty} x ${freq === 'dia' ? '30 dias' : freq === 'semana' ? '4,33 semanas' : '1 mês'} = <strong class="text-emerald-600 dark:text-emerald-400 tabular">${fmtBRL(custo)}/mês</strong></p>
+          `;
+        });
+      }
+
+      document.getElementById('btn-seed-local')?.addEventListener('click', () => {
+        if (localPricesOfArea(researchState.activeArea).length > 0) return;
+        const seed = [
+          { local: 'Faculdade', store: 'Frajola', item: 'Salgado', price: 10.00 },
+          { local: 'Faculdade', store: 'Frajola', item: 'Coca lata', price: 8.00 },
+          { local: 'Faculdade', store: 'Cretella', item: '5 pães de queijo', price: 5.00 },
+          { local: 'Faculdade', store: 'Cretella', item: 'Coca caçula', price: 3.50 },
+        ];
+        researchState.localPrices = researchState.localPrices || [];
+        seed.forEach(s => researchState.localPrices.push({ id: uid(), area: researchState.activeArea, ...s, createdAt: todayISO() }));
+        saveResearchState();
+        PF.render();
+        PF.toast('Semente inicial carregada (Frajola / Cretella)!');
+      });
+
+      document.querySelectorAll('[data-action="local-zero"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (!confirm('Zerar todos os itens de preços locais desta área?')) return;
+          researchState.localPrices = researchState.localPrices.filter(x => x.area !== researchState.activeArea);
+          saveResearchState();
+          PF.render();
+          PF.toast('Simulação de preços locais zerada!');
+        });
+      });
+
+      document.querySelectorAll('[data-action="local-add-forecast"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const total = localMonthlyTotal(researchState.activeArea);
+          if (total <= 0) { PF.toast('Não há itens locais para somar à previsão.', 'error'); return; }
+          researchState.forecast = Number((researchState.forecast + total).toFixed(2));
+          saveResearchState();
+          PF.render();
+          PF.toast(`Adicionado à previsão mensal: ${fmtBRL(total)}`);
+        });
+      });
+
+      document.querySelectorAll('[data-action="local-launch"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const lps = localPricesOfArea(researchState.activeArea);
+          if (lps.length === 0) { PF.toast('Não há itens locais para lançar.', 'error'); return; }
+          const area = areaOf(researchState.activeArea);
+          const listHtml = lps.map(lp => `
+            <label class="flex items-center justify-between p-1.5 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+              <div class="flex items-center gap-2 min-w-0">
+                <input type="checkbox" data-lp-sel="${lp.id}" checked class="rounded" />
+                <span class="text-xs font-medium truncate">${PF.esc(lp.item)}</span>
+                <span class="text-[10px] text-slate-500">${PF.esc(lp.store)} • ${fmtBRL(localItemMonthly(lp))}/mês</span>
+              </div>
+              <span class="text-xs font-bold tabular">${fmtBRL(localItemMonthly(lp))}</span>
+            </label>
+          `).join('');
+          PF.openModal(`
+            <form id="form-local-launch" class="p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <h3 class="text-lg font-bold">Confirmar lançamento (item a item)</h3>
+                <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+              </div>
+              <p class="text-xs text-slate-500">Marque os itens que deseja lançar nos gastos futuros (source: research).</p>
+              <div class="max-h-48 overflow-y-auto space-y-1">${listHtml}</div>
+              <div class="flex items-baseline justify-between pt-2 border-t border-slate-200 dark:border-slate-800">
+                <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">Total selecionado</span>
+                <span id="local-launch-total" class="text-sm font-bold tabular text-emerald-600 dark:text-emerald-400">${fmtBRL(localTotal)}</span>
+              </div>
+              <div class="flex justify-end gap-2">
+                <button type="button" data-close-modal class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm">Cancelar</button>
+                <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-sm font-semibold">Confirmar lançamento</button>
+              </div>
+            </form>
+          `);
+          const totalEl = document.getElementById('local-launch-total');
+          const updateTotal = () => {
+            const checked = [...document.querySelectorAll('[data-lp-sel]:checked')].map(cb => cb.dataset.lpSel);
+            const t = lps.filter(lp => checked.includes(lp.id)).reduce((s, lp) => s + localItemMonthly(lp), 0);
+            if (totalEl) totalEl.textContent = fmtBRL(Number(t.toFixed(2)));
+          };
+          document.querySelectorAll('[data-lp-sel]').forEach(cb => cb.addEventListener('change', updateTotal));
+          document.getElementById('form-local-launch')?.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const checked = [...document.querySelectorAll('[data-lp-sel]:checked')].map(cb => cb.dataset.lpSel);
+            const selected = lps.filter(lp => checked.includes(lp.id));
+            if (selected.length === 0) { PF.toast('Selecione ao menos um item.', 'error'); return; }
+            const total = selected.reduce((s, lp) => s + localItemMonthly(lp), 0);
+            selected.forEach(lp => {
+              PF.state.bills.push({
+                id: PF.uid(),
+                name: `Local: ${lp.item} (${lp.store})`,
+                amount: localItemMonthly(lp),
+                bank: area.bank,
+                dueDay: 10,
+                recurring: false,
+                paid: false,
+                source: 'research',
+                researchRefId: 'local_' + researchState.activeArea + '_' + lp.id,
+                note: `Preço local: ${lp.qtd || lp.qty}x/${lp.freq} • ${fmtBRL(Number(lp.price))}`,
+              });
+            });
+            PF.saveState();
+            PF.closeModal();
+            PF.render();
+            PF.toast(`Lançado ${selected.length} item(ns): ${fmtBRL(Number(total.toFixed(2)))}`);
+          });
+        });
+      });
+
+      // Lançar nos gastos futuros (carrinho)
       document.querySelectorAll('[data-action="research-launch-future"]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const items = itemsOfArea(researchState.activeArea);
-          if (items.length === 0) {
-            PF.toast('Nenhuma oferta para lançar nesta área.', 'error');
-            return;
-          }
-          const total = grandTotal(items);
-          const area = areaOf(researchState.activeArea);
+          const itens = itemsOfArea(researchState.activeArea);
+          if (itens.length === 0) { PF.toast('Nenhuma oferta para lançar nesta área.', 'error'); return; }
+          const total = grandTotal(itens);
           const already = PF.state.bills.some(b => b.source === 'research' && b.researchRefId === 'area_' + researchState.activeArea);
-          if (already) {
-            PF.toast('Já existe lançamento futuro para esta área.', 'error');
-            return;
-          }
+          if (already) { PF.toast('Já existe lançamento futuro para esta área.', 'error'); return; }
           PF.state.bills.push({
             id: PF.uid(),
-            name: `Pesquisa ${area.label} — ${items.length} oferta(s)`,
+            name: `Pesquisa ${area.label} — ${itens.length} oferta(s)`,
             amount: total,
             bank: area.bank,
             dueDay: 10,
@@ -457,21 +737,14 @@
         });
       });
 
-      // Peguei hoje (despesa imediata paga, source: research)
+      // Peguei hoje (carrinho)
       document.querySelectorAll('[data-action="research-bought-today"]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const items = itemsOfArea(researchState.activeArea);
-          if (items.length === 0) {
-            PF.toast('Nenhuma oferta para marcar como comprada.', 'error');
-            return;
-          }
-          const total = grandTotal(items);
-          const area = areaOf(researchState.activeArea);
+          const itens = itemsOfArea(researchState.activeArea);
+          if (itens.length === 0) { PF.toast('Nenhuma oferta para marcar como comprada.', 'error'); return; }
+          const total = grandTotal(itens);
           const already = PF.state.bills.some(b => b.source === 'research' && b.researchRefId === 'bought_' + researchState.activeArea + '_' + todayISO());
-          if (already) {
-            PF.toast('Compra de hoje já registrada para esta área.', 'error');
-            return;
-          }
+          if (already) { PF.toast('Compra de hoje já registrada para esta área.', 'error'); return; }
           PF.state.bills.push({
             id: PF.uid(),
             name: `Compra pesquisa ${area.label}`,

@@ -64,6 +64,37 @@
     return Number(d.balance || 0);
   }
 
+  function migrateLegacyDebts() {
+    // --- Lucas — Equipamentos: força sempre os 3 sub-itens com preços reais ---
+    const d = PF.state.debts.find(x => x.id === 'd_lucas_eq' || x.name === 'Lucas — Equipamentos');
+    if (d) {
+      const REAL = [
+        { id: 'si_amaran', name: 'Amaran 200D', price: 1000.00 },
+        { id: 'si_monitor', name: 'Monitor de câmera', price: 300.00 },
+        { id: 'si_balao', name: 'Balão Chinês', price: 300.00 },
+      ];
+      d.subItems = REAL.map(s => ({ id: s.id, name: s.name, price: s.price, paid: false }));
+      // Montante e saldo em aberto vêm SEMPRE da soma dos sub-itens não pagos (sem valor fixo solto)
+      d.original = debtBalance(d);
+      d.balance = debtBalance(d);
+      d.mode = 'cash';
+      d.note = 'Dívida composta: montante = soma dos sub-itens (Amaran 200D R$ 1.000,00 + Monitor de câmera R$ 300,00 + Balão Chinês R$ 300,00 = R$ 1.600,00).';
+      d.logs = d.logs || [];
+    }
+
+    // --- Lucas — Gimbal (YouTube): R$ 600,00 fora do caixa (serviço) ---
+    const g = PF.state.debts.find(x => x.id === 'd_lucas_gimbal' || x.name === 'Lucas — Gimbal (YouTube)');
+    if (g) {
+      g.original = 600.00;
+      g.balance = 600.00;
+      g.mode = 'service';
+      g.note = 'Abatimento por serviço (permuta YouTube), fora do caixa normal.';
+      g.logs = g.logs || [];
+    }
+
+    PF.saveState();
+  }
+
   function openAddSubItemModal(debtId) {
     const d = PF.state.debts.find(x => x.id === debtId);
     if (!d) return;
@@ -246,6 +277,7 @@
 
   PF.register('debts', {
     render() {
+      migrateLegacyDebts();
       const state = PF.state;
       const debts = state.debts || [];
       const totalOpen = debts.reduce((s, d) => s + debtBalance(d), 0);
@@ -319,6 +351,11 @@
                       <div class="pt-1 flex items-center gap-2">
                         <button data-res-add-sub="${d.id}" class="text-[10px] font-semibold text-emerald-500 hover:underline flex items-center gap-1">
                           <i data-lucide="plus" class="w-3 h-3"></i> + Sub-item
+                        </button>
+                      </div>
+                      <div class="pt-2">
+                        <button data-abate-debt="${d.id}" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                          <i data-lucide="minus-circle" class="w-4 h-4"></i> Registrar Pagamento
                         </button>
                       </div>
                     </div>

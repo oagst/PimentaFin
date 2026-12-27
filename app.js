@@ -8,6 +8,7 @@ window.PF = (() => {
     { id: 'bills', label: 'Contas Fixas & Reembolso', short: 'Contas', icon: 'calendar-clock', subtitle: 'Despesas mensais e controle separado do ventilador' },
     { id: 'debts', label: 'Dívidas & Abatimentos', short: 'Dívidas', icon: 'shield-alert', subtitle: 'Notebook, Lucas Equipamentos e Gimbal (YouTube)' },
     { id: 'quotes', label: 'Construtor de Orçamentos', short: 'Orçar', icon: 'file-spreadsheet', subtitle: 'Orçamentos Pimenta Audiovisual prontos pro WhatsApp' },
+    { id: 'research', label: 'Pesquisa & Preços', short: 'Pesquisa', icon: 'search', subtitle: 'Compras locais, carrinho e comparação por loja' },
   ];
 
   const fmtBRL = (n) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(n) || 0);
@@ -59,8 +60,12 @@ window.PF = (() => {
       ],
       debts: [
         { id: 'd_notebook', name: 'Notebook', original: 923.32, balance: 923.32, note: 'Intenção: quitar no fim do verão 2026/2027.', mode: 'cash', logs: [] },
-        { id: 'd_lucas_eq', name: 'Lucas — Equipamentos', original: 1600.00, balance: 1600.00, note: 'Amaran 200D, monitor e balão chinês.', mode: 'cash', logs: [] },
-        { id: 'd_lucas_gimbal', name: 'Lucas — Gimbal (YouTube)', original: 600.00, balance: 600.00, note: 'Quitar exclusivamente com serviços do YouTube (não entra como caixa).', mode: 'service', logs: [] },
+        { id: 'd_lucas_eq', name: 'Lucas — Equipamentos', original: 3123.32, balance: 3123.32, note: 'Dívida composta: Amaran 200D, monitor e balão chinês.', mode: 'cash', logs: [], subItems: [
+          { id: 'si_amaran', name: 'Amaran 200D', price: 1200.00, paid: false },
+          { id: 'si_monitor', name: 'Monitor', price: 1500.00, paid: false },
+          { id: 'si_balao', name: 'Balão Chinês', price: 423.32, paid: false },
+        ] },
+        { id: 'd_lucas_gimbal', name: 'Lucas — Gimbal (YouTube)', original: 600.00, balance: 600.00, note: 'Abatimento por serviço (permuta), fora do caixa normal.', mode: 'service', logs: [] },
       ],
       incomes: [],
       quoteDraft: {

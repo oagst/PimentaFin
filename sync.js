@@ -304,6 +304,24 @@
       applyTombstones(remotePayload);
       dedupeCollections(remotePayload);
     }
+
+    // Mesclar tombstones de ambos os lados ANTES do merge, para que
+    // exclusões feitas em outro dispositivo (ex.: apagar ultimo orcamento)
+    // sejam respeitadas mesmo quando o PF.state local ainda tem o item.
+    const allDeletedIds = {};
+    const collectDel = (src) => {
+      if (!src || !src.deleted_ids || typeof src.deleted_ids !== 'object') return;
+      for (const k of Object.keys(src.deleted_ids)) {
+        const ids = Array.isArray(src.deleted_ids[k]) ? src.deleted_ids[k] : [];
+        if (!allDeletedIds[k]) allDeletedIds[k] = [];
+        for (const id of ids) if (!allDeletedIds[k].includes(id)) allDeletedIds[k].push(id);
+      }
+    };
+    collectDel(localState);
+    collectDel(remotePayload);
+    if (localState) { localState.deleted_ids = allDeletedIds; applyTombstones(localState); }
+    if (remotePayload) { remotePayload.deleted_ids = allDeletedIds; applyTombstones(remotePayload); }
+
     const merged = mergeState(localState, remotePayload);
     if (!merged) return;
     prepareState(merged);

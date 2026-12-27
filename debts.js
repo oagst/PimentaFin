@@ -65,7 +65,7 @@
   }
 
   function migrateLegacyDebts() {
-    // --- Lucas — Equipamentos: força sempre os 3 sub-itens com preços reais ---
+    // --- Lucas — Equipamentos: preços reais nos 3 sub-itens, sem reativar pagos nem remover sub-itens do usuário ---
     const d = PF.state.debts.find(x => x.id === 'd_lucas_eq' || x.name === 'Lucas — Equipamentos');
     if (d) {
       const REAL = [
@@ -73,7 +73,20 @@
         { id: 'si_monitor', name: 'Monitor de câmera', price: 300.00 },
         { id: 'si_balao', name: 'Balão Chinês', price: 300.00 },
       ];
-      d.subItems = REAL.map(s => ({ id: s.id, name: s.name, price: s.price, paid: false }));
+      d.subItems = d.subItems || [];
+      const porId = new Map(d.subItems.map(si => [si.id, si]));
+      REAL.forEach((s) => {
+        const existente = porId.get(s.id);
+        if (existente) {
+          existente.name = s.name;
+          existente.price = s.price;
+          // preserva paid (não reativa itens quitados pelo usuário)
+          if (existente.paid === undefined) existente.paid = false;
+        } else {
+          d.subItems.push({ id: s.id, name: s.name, price: s.price, paid: false });
+          porId.set(s.id, d.subItems[d.subItems.length - 1]);
+        }
+      });
       // Montante e saldo em aberto vêm SEMPRE da soma dos sub-itens não pagos (sem valor fixo solto)
       d.original = debtBalance(d);
       d.balance = debtBalance(d);
@@ -418,7 +431,11 @@
         btn.addEventListener('click', () => {
           const d = PF.state.debts.find(x => x.id === btn.dataset.resDelSub);
           if (!d || !d.subItems) return;
-          d.subItems = d.subItems.filter(x => x.id !== btn.dataset.si);
+          const siId = btn.dataset.si;
+          if (!PF.state.deleted_ids) PF.state.deleted_ids = {};
+          if (!PF.state.deleted_ids.debtsSubItems) PF.state.deleted_ids.debtsSubItems = [];
+          if (!PF.state.deleted_ids.debtsSubItems.includes(siId)) PF.state.deleted_ids.debtsSubItems.push(siId);
+          d.subItems = d.subItems.filter(x => x.id !== siId);
           PF.saveState();
           PF.render();
         });

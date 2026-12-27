@@ -178,7 +178,11 @@
       });
       document.querySelectorAll('[data-del-bill]').forEach(el => {
         el.addEventListener('click', () => {
-          PF.state.bills = PF.state.bills.filter(x => x.id !== el.dataset.delBill);
+          const id = el.dataset.delBill;
+          if (!PF.state.deleted_ids) PF.state.deleted_ids = {};
+          if (!PF.state.deleted_ids.bills) PF.state.deleted_ids.bills = [];
+          if (!PF.state.deleted_ids.bills.includes(id)) PF.state.deleted_ids.bills.push(id);
+          PF.state.bills = PF.state.bills.filter(x => x.id !== id);
           PF.saveState();
           PF.render();
         });

@@ -1,4 +1,4 @@
-/* PimentaFin - sync.js : sincronizacao Supabase + merge seguro + localStorage */
+/* PimentaFin - sync.js : sincronização Supabase + merge seguro + tombstones + localStorage */
 (() => {
   const SUPABASE_URL = 'https://toieynyfhwzyxvitleja.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_JTSwt7iqz8HpkCwEKCEXDg_Ykztnei0';
@@ -7,11 +7,12 @@
   const DEBOUNCE_MS = 1200;
   const STORAGE_KEY = 'pimentafin_v2_state';
 
+  const COLLECTIONS = ['buckets', 'bills', 'receivables', 'debts', 'incomes', 'savedQuotes'];
+
   let status = 'Sincronizado';
   let debounceTimer = null;
   let lastPayload = null;
   let isApplyingRemote = false;
-
   const statusEl = document.getElementById('sync-status');
 
   function setStatus(s) {
@@ -23,8 +24,8 @@
       s === 'Salvando'
         ? ' bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/50'
         : s === 'Offline'
-        ? ' bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/50'
-        : ' bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
+          ? ' bg-rose-100 dark:bg-rose-900/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/50'
+          : ' bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50'
     );
   }
 
@@ -60,7 +61,7 @@
     if (keyName === 'savedQuotes') {
       const cliente = norm(item.client || item.cliente);
       const projeto = norm(item.project || item.projeto || item.title);
-      const data = norm(item.date || item.data);
+      const data = norm(item.date || item.data || item.createdAt);
       const total = norm(item.total ?? item.valor);
       if (cliente || projeto || total) return `quote:${cliente}|${projeto}|${data}|${total}`;
     }
@@ -72,7 +73,7 @@
       return `income:${origem}|${data}|${valor}`;
     }
 
-    if (keyName === 'bills' || keyName === 'debts' || keyName === 'buckets') {
+    if (keyName === 'bills' || keyName === 'debts' || keyName === 'buckets' || keyName === 'receivables') {
       const nome = norm(item.name || item.title || item.label);
       const venc = norm(item.dueDate || item.date || item.account || item.bank);
       const valor = norm(item.amount ?? item.value ?? item.balance ?? item.total);
@@ -80,6 +81,92 @@
     }
 
     return `${keyName}:${JSON.stringify(item)}`;
+  }
+
+  function touchItem(item) {
+    if (item && typeof item === 'object' && !Array.isArray(item) && !item.updatedAt) {
+      item.updatedAt = new Date().toISOString();
+    }
+    return item;
+  }
+
+  /* Remove duplicatas por chave de negócio, mantendo o registro mais completo/recente. */
+  function dedupeCollections(state) {
+    if (!state || typeof state !== 'object') return state;
+    COLLECTIONS.forEach((k) => {
+      const arr = state[k];
+      if (!Array.isArray(arr) || arr.length === 0) return;
+      const map = new Map();
+      arr.forEach((it) => {
+        if (!it || typeof it !== 'object') return;
+        const key = itemKey(it, k);
+        const prev = map.get(key);
+        if (!prev) {
+          map.set(key, it);
+        } else {
+          const tPrev = new Date(prev.updatedAt || prev.updated_at || 0).getTime();
+          const tNext = new Date(it.updatedAt || it.updated_at || 0).getTime();
+          const maisCompleto = Object.keys(it).length >= Object.keys(prev).length;
+          if (tNext > tPrev || (tNext === tPrev && maisCompleto)) {
+            map.set(key, Object.assign({}, prev, it));
+          }
+        }
+      });
+      state[k] = Array.from(map.values());
+    });
+    if (Array.isArray(state.debts)) {
+      state.debts.forEach((d) => {
+        if (!d || !Array.isArray(d.subItems)) return;
+        const map = new Map();
+        d.subItems.forEach((si) => {
+          if (!si || typeof si !== 'object') return;
+          const key = itemKey(si, 'debtsSubItems');
+          const prev = map.get(key);
+          if (!prev) map.set(key, si);
+          else {
+            const tPrev = new Date(prev.updatedAt || 0).getTime();
+            const tNext = new Date(si.updatedAt || 0).getTime();
+            if (tNext >= tPrev) map.set(key, Object.assign({}, prev, si));
+          }
+        });
+        d.subItems = Array.from(map.values());
+      });
+    }
+    return state;
+  }
+
+  function prepareState(state) {
+    if (!state || typeof state !== 'object') return state;
+    if (!state.deleted_ids) state.deleted_ids = {};
+    COLLECTIONS.forEach((k) => {
+      const arr = state[k];
+      if (Array.isArray(arr)) arr.forEach(touchItem);
+    });
+    if (Array.isArray(state.debts)) {
+      state.debts.forEach((d) => {
+        if (d && Array.isArray(d.subItems)) d.subItems.forEach(touchItem);
+      });
+    }
+    return dedupeCollections(state);
+  }
+
+  function applyTombstones(state) {
+    if (!state || !state.deleted_ids) return state;
+    const del = state.deleted_ids;
+    COLLECTIONS.forEach((c) => {
+      const ids = Array.isArray(del[c]) ? del[c] : [];
+      if (ids.length && Array.isArray(state[c])) {
+        state[c] = state[c].filter((it) => it && !ids.includes(it.id));
+      }
+    });
+    if (Array.isArray(state.debts) && Array.isArray(del.debtsSubItems)) {
+      state.debts.forEach((d) => {
+        if (d && Array.isArray(d.subItems)) {
+          d.subItems = d.subItems.filter((si) => si && !del.debtsSubItems.includes(si.id));
+        }
+      });
+    }
+    return state;
   }
 
   function mergeArraysByKey(a, b, keyName) {
@@ -156,7 +243,7 @@
           }),
           body: JSON.stringify({
             id: ROW_ID,
-            payload: payloadObj,
+            payload: prepareState(payloadObj),
             updated_at: new Date().toISOString()
           })
         }
@@ -167,12 +254,18 @@
     }
   }
 
+  function clearConfirmedTombstones(state) {
+    if (!state || !state.deleted_ids) return;
+    Object.keys(state.deleted_ids).forEach((k) => { state.deleted_ids[k] = []; });
+  }
+
   function schedulePush(payloadObj) {
-    lastPayload = payloadObj;
+    lastPayload = prepareState(payloadObj);
     setStatus('Salvando');
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(async () => {
       const ok = await pushRemote(lastPayload, false);
+      if (ok && lastPayload) clearConfirmedTombstones(lastPayload);
       setStatus(ok ? 'Sincronizado' : 'Offline');
       debounceTimer = null;
     }, DEBOUNCE_MS);
@@ -186,7 +279,9 @@
         const next = localStorage.getItem(STORAGE_KEY);
         if (next !== current) {
           current = next;
-          if (next) schedulePush(JSON.parse(next));
+          if (next) {
+            try { schedulePush(JSON.parse(next)); } catch {}
+          }
         }
       } catch {}
     }, 1000);
@@ -194,10 +289,20 @@
 
   async function pullAndMerge() {
     const localState = readLocalState();
+    if (localState) {
+      applyTombstones(localState);
+      dedupeCollections(localState);
+    }
     const remote = await fetchRemote();
-    const remotePayload = remote && remote.payload && !remote.payload.teste ? remote.payload : null;
+    const remotePayload = remote && remote.payload ? remote.payload : null;
+    if (remotePayload) {
+      applyTombstones(remotePayload);
+      dedupeCollections(remotePayload);
+    }
     const merged = mergeState(localState, remotePayload);
     if (!merged) return;
+    prepareState(merged);
+    applyTombstones(merged);
 
     const mergedStr = JSON.stringify(merged);
     const localStr = JSON.stringify(localState || {});
@@ -212,11 +317,13 @@
 
     lastPayload = merged;
     const ok = await pushRemote(merged, false);
+    if (ok && merged) clearConfirmedTombstones(merged);
     setStatus(ok ? 'Sincronizado' : 'Offline');
   }
 
   function flushOnExit() {
-    const merged = mergeState(readLocalState(), lastPayload);
+    const merged = prepareState(mergeState(readLocalState(), lastPayload));
+    applyTombstones(merged);
     if (!merged) return;
     lastPayload = merged;
     pushRemote(merged, true);
@@ -251,8 +358,10 @@
     now: async () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       setStatus('Salvando');
-      const merged = mergeState(readLocalState(), lastPayload);
+      const merged = prepareState(mergeState(readLocalState(), lastPayload));
+      applyTombstones(merged);
       const ok = await pushRemote(merged, false);
+      if (ok && merged) clearConfirmedTombstones(merged);
       setStatus(ok ? 'Sincronizado' : 'Offline');
       return ok;
     }

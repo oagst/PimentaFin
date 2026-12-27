@@ -88,7 +88,8 @@ window.PF = (() => {
           { id: uid(), type: 'edicao', label: 'Edição de vídeo', qty: 3, unit: 'hora', unitPrice: 100 },
         ]
       },
-      savedQuotes: []
+      savedQuotes: [],
+      deleted_ids: {}
     };
   }
 
@@ -101,7 +102,10 @@ window.PF = (() => {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const p = JSON.parse(raw);
-        if (p && Array.isArray(p.buckets) && Array.isArray(p.debts)) return p;
+        if (p && Array.isArray(p.buckets) && Array.isArray(p.debts)) {
+          if (!p.deleted_ids || typeof p.deleted_ids !== 'object') p.deleted_ids = {};
+          return p;
+        }
       }
     } catch (e) {}
     return defaultState();

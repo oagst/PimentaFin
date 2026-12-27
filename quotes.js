@@ -1002,12 +1002,20 @@
         const q = ensureQuoteShape();
         const t = calcQuoteTotals(q);
         if (t.total <= 0) { PF.toast('Adicione pelo menos um item com valor.', 'error'); return; }
+        const jaExiste = PF.state.savedQuotes.some(sq =>
+          sq.client === q.client && sq.project === q.project && sq.total === t.total && sq.createdAt === PF.todayISO()
+        );
+        if (jaExiste) { PF.toast('Orçamento duplicado ignorado.'); PF.render(); return; }
         PF.state.savedQuotes.push({ id: PF.uid(), client: q.client, project: q.project, total: t.total, createdAt: PF.todayISO(), status: 'Enviado' });
         PF.saveState(); PF.toast('Orçamento salvo!'); PF.render();
       }));
 
       document.querySelectorAll('[data-del-quote]').forEach(btn => btn.addEventListener('click', () => {
-        PF.state.savedQuotes = PF.state.savedQuotes.filter(x => x.id !== btn.dataset.delQuote);
+        const id = btn.dataset.delQuote;
+        if (!PF.state.deleted_ids) PF.state.deleted_ids = {};
+        if (!PF.state.deleted_ids.savedQuotes) PF.state.deleted_ids.savedQuotes = [];
+        if (!PF.state.deleted_ids.savedQuotes.includes(id)) PF.state.deleted_ids.savedQuotes.push(id);
+        PF.state.savedQuotes = PF.state.savedQuotes.filter(x => x.id !== id);
         PF.saveState(); PF.render();
       }));
 

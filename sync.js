@@ -46,13 +46,25 @@
     }
   }
 
-  function mergeArraysByKey(a, b) {
+  function itemKey(item, keyName) {
+    if (!item || typeof item !== 'object') return String(item);
+    if (keyName === 'savedQuotes') {
+      const cliente = String(item.client || item.cliente || '').trim().toLowerCase();
+      const projeto = String(item.project || item.projeto || item.title || '').trim().toLowerCase();
+      const data = String(item.date || item.data || '').trim();
+      const total = String(item.total ?? item.valor ?? '');
+      if (cliente || projeto || total) return `quote:${cliente}|${projeto}|${data}|${total}`;
+    }
+    return item.id || item.uid || item.codigo || JSON.stringify(item);
+  }
+
+  function mergeArraysByKey(a, b, keyName) {
     const arrA = Array.isArray(a) ? a : [];
     const arrB = Array.isArray(b) ? b : [];
     const map = new Map();
-    const put = (item, idx, prefix) => {
+    const put = (item) => {
       if (!item || typeof item !== 'object') return;
-      const key = item.id || item.uid || item.codigo || (prefix + ':' + idx + ':' + JSON.stringify(item));
+      const key = itemKey(item, keyName);
       if (!map.has(key)) {
         map.set(key, item);
       } else {
@@ -62,8 +74,8 @@
         if (tNext >= tPrev) map.set(key, Object.assign({}, prev, item));
       }
     };
-    arrA.forEach((it, i) => put(it, i, 'a'));
-    arrB.forEach((it, i) => put(it, i, 'b'));
+    arrA.forEach(put);
+    arrB.forEach(put);
     return Array.from(map.values());
   }
 
@@ -78,7 +90,7 @@
       const lv = localObj[k];
       const rv = remoteObj[k];
       if (Array.isArray(lv) || Array.isArray(rv)) {
-        merged[k] = mergeArraysByKey(rv, lv);
+        merged[k] = mergeArraysByKey(rv, lv, k);
       } else if (lv && rv && typeof lv === 'object' && typeof rv === 'object') {
         merged[k] = Object.assign({}, rv, lv);
       }

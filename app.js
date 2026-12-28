@@ -266,6 +266,7 @@ window.PF = (() => {
     get state() { return state; },
     defaultState, saveState, fmtBRL, uid, todayISO, fmtDateBR, esc,
     toast, copyText, openModal, closeModal, render, register, setTab, init,
-    data: PF.data
+    data: PF.data,
+    firebase: PF.firebase
   };
 })();

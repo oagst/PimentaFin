@@ -44,7 +44,8 @@
   function newerWins(localItem, remoteItem) {
     const tl = parseISO(localItem && localItem.updatedAt);
     const tr = parseISO(remoteItem && remoteItem.updatedAt);
-    return tr >= tl ? remoteItem : localItem;
+    if (!localItem) return remoteItem;
+    return tr > tl ? remoteItem : localItem;
   }
 
   function normalizeState(state) {
@@ -151,7 +152,7 @@
       const prev = byId.get(d.id);
       const winner = newerWins(prev, { ...d });
       const merged = prev ? { ...prev, ...winner } : { ...winner };
-      merged.subItems = Array.isArray(d.subItems) ? d.subItems.map((si) => ({ ...si })) : (prev && prev.subItems) || [];
+      merged.subItems = [...((prev && prev.subItems) || []), ...(Array.isArray(d.subItems) ? d.subItems : [])].map((si) => ({ ...si }));
       byId.set(d.id, merged);
     });
     byId.forEach((d) => {

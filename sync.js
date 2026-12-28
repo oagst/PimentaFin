@@ -45,7 +45,7 @@
 
   // Pull: ler todos os docs de cada coleção no Firestore (users/{uid}/{colecao})
   async function pullFromFirestore() {
-    if (!PF.firebase || typeof PF.firebase.ready !== 'thenable') {
+    if (!PF.firebase) {
       setStatus('Offline');
       return null;
     }
@@ -67,14 +67,14 @@
           const data = d.data() || {};
           return { id: d.id, ...data };
         });
-      } catch { remote[c] = []; }
+      } catch (e) { console.warn('[PimentaFin/sync] leitura falhou em ' + c + ':', e.code || e.message); remote[c] = []; }
     }
     return remote;
   }
 
   // Push: gravar cada item como documento (merge parcial) no Firestore
   async function pushToFirestore(state) {
-    if (!PF.firebase || typeof PF.firebase.ready !== 'thenable') {
+    if (!PF.firebase) {
       setStatus('Offline');
       return false;
     }
@@ -98,7 +98,7 @@
         }));
       }));
       return true;
-    } catch { setStatus('Offline'); return false; }
+    } catch (e) { console.warn('[PimentaFin/sync] gravação falhou:', e.code || e.message); setStatus('Offline'); return false; }
   }
 
   function schedulePush(payloadObj) {
@@ -221,7 +221,7 @@
     }
   };
 
-  const fbReady = (PF.firebase && typeof PF.firebase.ready === 'thenable') ? PF.firebase.ready : Promise.resolve();
+  const fbReady = (PF.firebase && PF.firebase.ready) || Promise.resolve();
   const safeInitSync = () => { try { initSync(); } catch (e) { console.warn('[PimentaFin/sync] initSync falhou:', e); } };
   const origInit = PF.init;
   if (typeof origInit === 'function') {

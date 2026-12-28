@@ -32,21 +32,19 @@
         db = firebase.firestore();
         auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
       }
-      const stored = localStorage.getItem('pimentafin_firebase_uid');
-      if (stored) {
-        uid = stored;
-        readyPromise = Promise.resolve();
-      } else {
-        readyPromise = auth.signInAnonymously()
-          .then((userCred) => {
-            uid = userCred.user.uid;
-            localStorage.setItem('pimentafin_firebase_uid', uid);
-          })
-          .catch((err) => {
-            console.warn('[PimentaFin/firebase] signInAnonymously falhou:', err);
-            uid = null;
-          });
-      }
+      // Espera o Firebase restaurar o login salvo antes de ler/gravar
+      readyPromise = new Promise((resolve) => {
+        const stop = auth.onAuthStateChanged((user) => { stop(); resolve(user); });
+      })
+        .then((user) => user || auth.signInAnonymously().then((cred) => cred.user))
+        .then((user) => {
+          uid = user.uid;
+          localStorage.setItem('pimentafin_firebase_uid', uid);
+        })
+        .catch((err) => {
+          console.warn('[PimentaFin/firebase] signInAnonymously falhou:', err);
+          uid = null;
+        });
     } catch (err) {
       console.warn('[PimentaFin/firebase] init falhou:', err);
       readyPromise = Promise.reject(err);

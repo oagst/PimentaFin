@@ -20,27 +20,36 @@
   let readyPromise = null;
 
   function init() {
-    if (typeof firebase === 'undefined') {
-      readyPromise = Promise.reject(new Error('Firebase SDK não carregado'));
-      return readyPromise;
-    }
-    if (!app) {
-      app = firebase.initializeApp(firebaseConfig);
-      auth = firebase.auth();
-      db = firebase.firestore();
-      auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
-    }
-    const stored = localStorage.getItem('pimentafin_firebase_uid');
-    if (stored) {
-      uid = stored;
-      readyPromise = Promise.resolve();
-    } else {
-      readyPromise = auth.signInAnonymously()
-        .then((userCred) => {
-          uid = userCred.user.uid;
-          localStorage.setItem('pimentafin_firebase_uid', uid);
-        })
-        .catch(() => { uid = null; });
+    try {
+      if (typeof firebase === 'undefined') {
+        readyPromise = Promise.reject(new Error('Firebase SDK não carregado'));
+        console.warn('[PimentaFin/firebase] Firebase SDK não carregado');
+        return readyPromise;
+      }
+      if (!app) {
+        app = firebase.initializeApp(firebaseConfig);
+        auth = firebase.auth();
+        db = firebase.firestore();
+        auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+      }
+      const stored = localStorage.getItem('pimentafin_firebase_uid');
+      if (stored) {
+        uid = stored;
+        readyPromise = Promise.resolve();
+      } else {
+        readyPromise = auth.signInAnonymously()
+          .then((userCred) => {
+            uid = userCred.user.uid;
+            localStorage.setItem('pimentafin_firebase_uid', uid);
+          })
+          .catch((err) => {
+            console.warn('[PimentaFin/firebase] signInAnonymously falhou:', err);
+            uid = null;
+          });
+      }
+    } catch (err) {
+      console.warn('[PimentaFin/firebase] init falhou:', err);
+      readyPromise = Promise.reject(err);
     }
     return readyPromise;
   }

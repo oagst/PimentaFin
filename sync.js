@@ -45,8 +45,20 @@
 
   // Pull: ler todos os docs de cada coleção no Firestore (users/{uid}/{colecao})
   async function pullFromFirestore() {
-    await PF.firebase.ready;
-    if (!PF.firebase.db || !PF.firebase.uid) return null;
+    if (!PF.firebase || typeof PF.firebase.ready !== 'thenable') {
+      setStatus('Offline');
+      return null;
+    }
+    try {
+      await PF.firebase.ready;
+    } catch {
+      setStatus('Offline');
+      return null;
+    }
+    if (!PF.firebase.db || !PF.firebase.uid) {
+      setStatus('Offline');
+      return null;
+    }
     const remote = {};
     for (const c of COLLECTIONS) {
       try {
@@ -62,8 +74,20 @@
 
   // Push: gravar cada item como documento (merge parcial) no Firestore
   async function pushToFirestore(state) {
-    await PF.firebase.ready;
-    if (!PF.firebase.db || !PF.firebase.uid) return false;
+    if (!PF.firebase || typeof PF.firebase.ready !== 'thenable') {
+      setStatus('Offline');
+      return false;
+    }
+    try {
+      await PF.firebase.ready;
+    } catch {
+      setStatus('Offline');
+      return false;
+    }
+    if (!PF.firebase.db || !PF.firebase.uid) {
+      setStatus('Offline');
+      return false;
+    }
     try {
       await Promise.all(COLLECTIONS.map(async (c) => {
         const arr = Array.isArray(state[c]) ? state[c] : [];
@@ -74,7 +98,7 @@
         }));
       }));
       return true;
-    } catch { return false; }
+    } catch { setStatus('Offline'); return false; }
   }
 
   function schedulePush(payloadObj) {

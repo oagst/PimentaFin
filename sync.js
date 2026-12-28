@@ -197,13 +197,15 @@
     }
   };
 
+  const fbReady = (PF.firebase && typeof PF.firebase.ready === 'thenable') ? PF.firebase.ready : Promise.resolve();
+  const safeInitSync = () => { try { initSync(); } catch (e) { console.warn('[PimentaFin/sync] initSync falhou:', e); } };
   const origInit = PF.init;
   if (typeof origInit === 'function') {
     PF.init = function () {
       origInit();
-      PF.firebase.ready.then(() => initSync()).catch(() => initSync());
+      fbReady.then(safeInitSync).catch(safeInitSync);
     };
   } else {
-    PF.firebase.ready.then(() => initSync()).catch(() => initSync());
+    fbReady.then(safeInitSync).catch(safeInitSync);
   }
 })();

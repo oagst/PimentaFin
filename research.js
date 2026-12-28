@@ -44,15 +44,30 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const p = JSON.parse(raw);
-        if (p && Array.isArray(p.items)) return p;
+        if (p && Array.isArray(p.items)) {
+          return {
+            activeArea: p.activeArea || 'profissional',
+            items: Array.isArray(p.items) ? p.items : [],
+            localPrices: Array.isArray(p.localPrices) ? p.localPrices : [],
+            usedStoreNames: Array.isArray(p.usedStoreNames) ? p.usedStoreNames : [],
+            forecast: Number(p.forecast) || 0,
+          };
+        }
       }
       const legacy = localStorage.getItem(LEGACY_KEY);
       if (legacy) {
         const p = JSON.parse(legacy);
         if (p && Array.isArray(p.items)) {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(p));
+          const fixed = {
+            activeArea: p.activeArea || 'profissional',
+            items: p.items,
+            localPrices: Array.isArray(p.localPrices) ? p.localPrices : [],
+            usedStoreNames: Array.isArray(p.usedStoreNames) ? p.usedStoreNames : [],
+            forecast: Number(p.forecast) || 0,
+          };
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(fixed));
           localStorage.removeItem(LEGACY_KEY);
-          return p;
+          return fixed;
         }
       }
     } catch (e) {}

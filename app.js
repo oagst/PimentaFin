@@ -94,7 +94,19 @@ window.PF = (() => {
     };
   }
 
-  let state = (PF.data && PF.data.loadState ? PF.data.loadState() : null) || defaultState();
+  // Completa salvamentos incompletos (sem caixinhas), sem descartar o que existe
+  function repairState(s) {
+    if (!s || Array.isArray(s.buckets)) return s;
+    const base = defaultState();
+    const fixed = { ...base, ...s };
+    ['bills', 'debts', 'receivables'].forEach((k) => {
+      if (!Array.isArray(s[k]) || !s[k].length) fixed[k] = base[k];
+    });
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(fixed)); } catch (e) {}
+    return fixed;
+  }
+
+  let state = repairState(PF.data && PF.data.loadState ? PF.data.loadState() : null) || defaultState();
   let activeTab = 'dashboard';
   const views = {};
 
@@ -240,7 +252,8 @@ window.PF = (() => {
       main.innerHTML = mod.render();
       if (mod.bind) mod.bind();
       document.querySelectorAll('[data-goto]').forEach(el => el.addEventListener('click', () => { activeTab = el.dataset.goto; render(); }));
-      if (mod.afterRender) mod.afterRender();
+      // se o gráfico falhar, o resto da tela continua funcionando
+      try { if (mod.afterRender) mod.afterRender(); } catch (e) { console.warn('[PimentaFin] gráfico falhou:', e); }
     } else {
       main.innerHTML = `<div class="p-6 text-sm text-slate-500">Módulo "${activeTab}" ainda não carregado.</div>`;
     }
@@ -264,7 +277,7 @@ window.PF = (() => {
 
   return {
     get state() { return state; },
-    replaceState: (s) => { state = s; },
+    replaceState: (s) => { state = repairState(s); },
     defaultState, saveState, fmtBRL, uid, todayISO, fmtDateBR, esc,
     toast, copyText, openModal, closeModal, render, register, setTab, init,
     data: PF.data,

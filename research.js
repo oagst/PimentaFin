@@ -139,6 +139,8 @@
     return map;
   }
 
+  PF.reloadResearch = () => { researchState = loadResearchState(); };
+
   PF.register('research', {
     render() {
       const area = areaOf(researchState.activeArea);

@@ -264,6 +264,7 @@ window.PF = (() => {
 
   return {
     get state() { return state; },
+    replaceState: (s) => { state = s; },
     defaultState, saveState, fmtBRL, uid, todayISO, fmtDateBR, esc,
     toast, copyText, openModal, closeModal, render, register, setTab, init,
     data: PF.data,

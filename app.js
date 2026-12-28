@@ -94,29 +94,12 @@ window.PF = (() => {
     };
   }
 
-  let state = loadState();
+  let state = (PF.data && PF.data.loadState ? PF.data.loadState() : null) || defaultState();
   let activeTab = 'dashboard';
   const views = {};
 
-  function loadState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const p = JSON.parse(raw);
-        if (p && Array.isArray(p.buckets) && Array.isArray(p.debts)) {
-          if (!p.deleted_ids || typeof p.deleted_ids !== 'object') p.deleted_ids = {};
-          if (!Array.isArray(p.incomes)) p.incomes = [];
-          if (!Array.isArray(p.exits)) p.exits = [];
-          if (!Array.isArray(p.savedQuotes)) p.savedQuotes = [];
-          return p;
-        }
-      }
-    } catch (e) {}
-    return defaultState();
-  }
-
   function saveState() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    try { PF.data && PF.data.saveState ? PF.data.saveState(state) : localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
   }
 
   function applyTheme(mode) {
@@ -207,7 +190,8 @@ window.PF = (() => {
         try {
           const p = JSON.parse(String(r.result));
           if (!Array.isArray(p.buckets)) throw new Error();
-          state = p; saveState(); closeModal(); toast('Backup importado!'); render();
+          state = PF.data ? PF.data.normalizeState(p) : p;
+          saveState(); closeModal(); toast('Backup importado!'); render();
         } catch { toast('Arquivo inválido.', 'error'); }
       };
       r.readAsText(f);
@@ -281,6 +265,7 @@ window.PF = (() => {
   return {
     get state() { return state; },
     defaultState, saveState, fmtBRL, uid, todayISO, fmtDateBR, esc,
-    toast, copyText, openModal, closeModal, render, register, setTab, init
+    toast, copyText, openModal, closeModal, render, register, setTab, init,
+    data: PF.data
   };
 })();

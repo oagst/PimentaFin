@@ -1,26 +1,28 @@
-/* PimentaFin - sync.js : sincronização Supabase + merge seguro + tombstones + localStorage */
+/* PimentaFin - sync.js : sincronização Firestore (Firebase) + merge seguro
+ *
+ * Fonte única de verdade: site/. Cada item = 1 doc Firestore em users/{uid}/{colecao}/{id}
+ * com id, updatedAt, deletedAt (soft delete). Merge por item: maior updatedAt vence;
+ * tombstone (deletedAt) respeitado; array vazio é estado válido; ausência nunca ressuscita.
+ * Contratos públicos preservados: PF.sync.status / now() / forceSync() / clearLocalCache().
+ */
 (() => {
-  const SUPABASE_URL = 'https://toieynyfhwzyxvitleja.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_JTSwt7iqz8HpkCwEKCEXDg_Ykztnei0';
-  const TABLE = 'pimentafin_state';
-  const ROW_ID = 'augusto_pimentafin';
   const DEBOUNCE_MS = 1200;
   const STORAGE_KEY = 'pimentafin_v2_state';
-
-  const COLLECTIONS = ['buckets', 'bills', 'receivables', 'debts', 'incomes', 'exits', 'savedQuotes'];
+  const COLLECTIONS = ['incomes', 'exits', 'savedQuotes', 'bills', 'debts', 'receivables'];
 
   let status = 'Sincronizado';
   let debounceTimer = null;
   let lastPayload = null;
-let syncRev = 0;
+  let syncRev = 0;
   let isApplyingRemote = false;
-  const statusEl = document.getElementById('sync-status');
-const revEl = document.getElementById('sync-rev');
 
-function bumpRev() {
-  syncRev++;
-  if (revEl) revEl.textContent = '#' + syncRev;
-}
+  const statusEl = document.getElementById('sync-status');
+  const revEl = document.getElementById('sync-rev');
+
+  function bumpRev() {
+    syncRev++;
+    if (revEl) revEl.textContent = '#' + syncRev;
+  }
 
   function setStatus(s) {
     status = s;
@@ -36,248 +38,51 @@ function bumpRev() {
     );
   }
 
-  function hdrs(extra) {
-    return Object.assign({
-      apikey: SUPABASE_KEY,
-      Authorization: 'Bearer ' + SUPABASE_KEY,
-      Accept: 'application/json'
-    }, extra || {});
-  }
-
   function readLocalState() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      return JSON.parse(raw);
-    } catch {
-      return null;
-    }
+    if (PF.data && PF.data.loadState) return PF.data.normalizeState(PF.data.loadState() || {});
+    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'); } catch { return {}; }
   }
 
-  function norm(v) {
-    return String(v ?? '').trim().toLowerCase();
-  }
-
-  function itemKey(item, keyName) {
-    if (!item || typeof item !== 'object') return String(item);
-
-    if (item.id || item.uid || item.codigo) {
-      return `${keyName}:${item.id || item.uid || item.codigo}`;
-    }
-
-    if (keyName === 'savedQuotes') {
-      const cliente = norm(item.client || item.cliente);
-      const projeto = norm(item.project || item.projeto || item.title);
-      const data = norm(item.date || item.data || item.createdAt);
-      const total = norm(item.total ?? item.valor);
-      if (cliente || projeto || total) return `quote:${cliente}|${projeto}|${data}|${total}`;
-    }
-
-    if (keyName === 'incomes') {
-      const origem = norm(item.source || item.origin || item.client || item.title || item.label);
-      const data = norm(item.date || item.data || item.createdAt);
-      const valor = norm(item.amount ?? item.value ?? item.total);
-      return `income:${origem}|${data}|${valor}`;
-    }
-
-    if (keyName === 'bills' || keyName === 'debts' || keyName === 'buckets' || keyName === 'receivables') {
-      const nome = norm(item.name || item.title || item.label);
-      const venc = norm(item.dueDate || item.date || item.account || item.bank);
-      const valor = norm(item.amount ?? item.value ?? item.balance ?? item.total);
-      return `${keyName}:${nome}|${venc}|${valor}`;
-    }
-
-    return `${keyName}:${JSON.stringify(item)}`;
-  }
-
-  function touchItem(item) {
-    if (item && typeof item === 'object' && !Array.isArray(item) && !item.updatedAt) {
-      item.updatedAt = new Date().toISOString();
-    }
-    return item;
-  }
-
-  /* Remove duplicatas por chave de negócio, mantendo o registro mais completo/recente. */
-  function dedupeCollections(state) {
-    if (!state || typeof state !== 'object') return state;
-    COLLECTIONS.forEach((k) => {
-      const arr = state[k];
-      if (!Array.isArray(arr) || arr.length === 0) return;
-      const map = new Map();
-      arr.forEach((it) => {
-        if (!it || typeof it !== 'object') return;
-        const key = itemKey(it, k);
-        const prev = map.get(key);
-        if (!prev) {
-          map.set(key, it);
-        } else {
-          const tPrev = new Date(prev.updatedAt || prev.updated_at || 0).getTime();
-          const tNext = new Date(it.updatedAt || it.updated_at || 0).getTime();
-          const maisCompleto = Object.keys(it).length >= Object.keys(prev).length;
-          if (tNext > tPrev || (tNext === tPrev && maisCompleto)) {
-            map.set(key, Object.assign({}, prev, it));
-          }
-        }
-      });
-      state[k] = Array.from(map.values());
-    });
-    if (Array.isArray(state.debts)) {
-      state.debts.forEach((d) => {
-        if (!d || !Array.isArray(d.subItems)) return;
-        const map = new Map();
-        d.subItems.forEach((si) => {
-          if (!si || typeof si !== 'object') return;
-          const key = itemKey(si, 'debtsSubItems');
-          const prev = map.get(key);
-          if (!prev) map.set(key, si);
-          else {
-            const tPrev = new Date(prev.updatedAt || 0).getTime();
-            const tNext = new Date(si.updatedAt || 0).getTime();
-            if (tNext >= tPrev) map.set(key, Object.assign({}, prev, si));
-          }
+  // Pull: ler todos os docs de cada coleção no Firestore (users/{uid}/{colecao})
+  async function pullFromFirestore() {
+    await PF.firebase.ready;
+    if (!PF.firebase.db || !PF.firebase.uid) return null;
+    const remote = {};
+    for (const c of COLLECTIONS) {
+      try {
+        const snap = await PF.firebase.db.collection(PF.firebase.collectionPath(c)).get();
+        remote[c] = snap.docs.map((d) => {
+          const data = d.data() || {};
+          return { id: d.id, ...data };
         });
-        d.subItems = Array.from(map.values());
-      });
+      } catch { remote[c] = []; }
     }
-    return state;
+    return remote;
   }
 
-  function prepareState(state) {
-    if (!state || typeof state !== 'object') return state;
-    if (!state.deleted_ids) state.deleted_ids = {};
-    COLLECTIONS.forEach((k) => {
-      const arr = state[k];
-      if (Array.isArray(arr)) arr.forEach(touchItem);
-    });
-    if (Array.isArray(state.debts)) {
-      state.debts.forEach((d) => {
-        if (d && Array.isArray(d.subItems)) d.subItems.forEach(touchItem);
-      });
-    }
-    return dedupeCollections(state);
-  }
-
-  function applyTombstones(state) {
-    if (!state || !state.deleted_ids) return state;
-    const del = state.deleted_ids;
-    COLLECTIONS.forEach((c) => {
-      const ids = Array.isArray(del[c]) ? del[c] : [];
-      if (ids.length && Array.isArray(state[c])) {
-        state[c] = state[c].filter((it) => it && !ids.includes(it.id));
-      }
-    });
-    if (Array.isArray(state.debts) && Array.isArray(del.debtsSubItems)) {
-      state.debts.forEach((d) => {
-        if (d && Array.isArray(d.subItems)) {
-          d.subItems = d.subItems.filter((si) => si && !del.debtsSubItems.includes(si.id));
-        }
-      });
-    }
-    return state;
-  }
-
-  function mergeArraysByKey(a, b, keyName) {
-    const arrA = Array.isArray(a) ? a : [];
-    const arrB = Array.isArray(b) ? b : [];
-    const map = new Map();
-
-    const put = (item) => {
-      if (!item || typeof item !== 'object') return;
-      const key = itemKey(item, keyName);
-      if (!map.has(key)) {
-        map.set(key, item);
-      } else {
-        const prev = map.get(key);
-        const tPrev = new Date(prev.updatedAt || prev.updated_at || 0).getTime();
-        const tNext = new Date(item.updatedAt || item.updated_at || 0).getTime();
-        if (tNext >= tPrev) {
-          map.set(key, Object.assign({}, prev, item));
-        }
-      }
-    };
-
-    arrA.forEach(put);
-    arrB.forEach(put);
-    return Array.from(map.values());
-  }
-
-  function mergeState(localObj, remoteObj) {
-    if (!localObj && !remoteObj) return null;
-    if (!localObj) return remoteObj;
-    if (!remoteObj) return localObj;
-
-    const merged = Object.assign({}, remoteObj, localObj);
-    const keys = new Set([...Object.keys(remoteObj || {}), ...Object.keys(localObj || {})]);
-
-    keys.forEach((k) => {
-      const lv = localObj[k];
-      const rv = remoteObj[k];
-      if (Array.isArray(lv) || Array.isArray(rv)) {
-        merged[k] = mergeArraysByKey(rv, lv, k);
-      } else if (lv && rv && typeof lv === 'object' && typeof rv === 'object') {
-        merged[k] = Object.assign({}, rv, lv);
-      }
-    });
-
-    return merged;
-  }
-
-  async function fetchRemote() {
+  // Push: gravar cada item como documento (merge parcial) no Firestore
+  async function pushToFirestore(state) {
+    await PF.firebase.ready;
+    if (!PF.firebase.db || !PF.firebase.uid) return false;
     try {
-      const res = await fetch(
-        SUPABASE_URL + '/rest/v1/' + TABLE + '?id=eq.' + encodeURIComponent(ROW_ID) + '&select=id,payload,updated_at',
-        { headers: hdrs(), cache: 'no-store' }
-      );
-      if (!res.ok) return null;
-      const data = await res.json();
-      return Array.isArray(data) && data[0] ? data[0] : null;
-    } catch {
-      return null;
-    }
-  }
-
-  async function pushRemote(payloadObj, useKeepalive = false) {
-    if (!payloadObj || typeof payloadObj !== 'object') return false;
-    try {
-      const res = await fetch(
-        SUPABASE_URL + '/rest/v1/' + TABLE + '?on_conflict=id',
-        {
-          method: 'POST',
-          keepalive: Boolean(useKeepalive),
-          headers: hdrs({
-            'Content-Type': 'application/json',
-            Prefer: 'resolution=merge-duplicates,return=minimal'
-          }),
-          body: JSON.stringify({
-            id: ROW_ID,
-            payload: prepareState(payloadObj),
-            updated_at: new Date().toISOString()
-          })
-        }
-      );
-      return res.ok;
-    } catch {
-      return false;
-    }
-  }
-
-  function clearConfirmedTombstones(state) {
-    if (!state) return;
-    if (state.deleted_ids) {
-      Object.keys(state.deleted_ids).forEach((k) => { state.deleted_ids[k] = []; });
-    }
-    if (window.PF && window.PF.state && window.PF.state.deleted_ids) {
-      Object.keys(window.PF.state.deleted_ids).forEach((k) => { window.PF.state.deleted_ids[k] = []; });
-    }
+      await Promise.all(COLLECTIONS.map(async (c) => {
+        const arr = Array.isArray(state[c]) ? state[c] : [];
+        await Promise.all(arr.map((item) => {
+          if (!item || !item.id) return Promise.resolve();
+          const ref = PF.firebase.db.collection(PF.firebase.collectionPath(c)).doc(item.id);
+          return ref.set(item, { merge: true });
+        }));
+      }));
+      return true;
+    } catch { return false; }
   }
 
   function schedulePush(payloadObj) {
-    lastPayload = prepareState(payloadObj);
+    lastPayload = PF.data ? PF.data.normalizeState(payloadObj) : payloadObj;
     setStatus('Salvando');
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(async () => {
-      const ok = await pushRemote(lastPayload, false);
-      if (ok && lastPayload) clearConfirmedTombstones(lastPayload);
+      const ok = await pushToFirestore(lastPayload);
       setStatus(ok ? 'Sincronizado' : 'Offline');
       if (ok) bumpRev();
       debounceTimer = null;
@@ -302,55 +107,18 @@ function bumpRev() {
 
   async function pullAndMerge() {
     const localState = readLocalState();
-    if (localState) {
-      applyTombstones(localState);
-      dedupeCollections(localState);
-    }
-    const remote = await fetchRemote();
-    const remotePayload = remote && remote.payload ? remote.payload : null;
-    if (remotePayload) {
-      applyTombstones(remotePayload);
-      dedupeCollections(remotePayload);
-    }
+    const remote = await pullFromFirestore();
 
-    // Mesclar tombstones de ambos os lados ANTES do merge, para que
-    // exclusões feitas em outro dispositivo (ex.: apagar ultimo orcamento)
-    // sejam respeitadas mesmo quando o PF.state local ainda tem o item.
-    const allDeletedIds = {};
-    const collectDel = (src) => {
-      if (!src || !src.deleted_ids || typeof src.deleted_ids !== 'object') return;
-      for (const k of Object.keys(src.deleted_ids)) {
-        const ids = Array.isArray(src.deleted_ids[k]) ? src.deleted_ids[k] : [];
-        if (!allDeletedIds[k]) allDeletedIds[k] = [];
-        for (const id of ids) if (!allDeletedIds[k].includes(id)) allDeletedIds[k].push(id);
-      }
-    };
-    collectDel(localState);
-    collectDel(remotePayload);
-    if (localState) { localState.deleted_ids = allDeletedIds; applyTombstones(localState); }
-    if (remotePayload) { remotePayload.deleted_ids = allDeletedIds; applyTombstones(remotePayload); }
-
-    const beforeCounts = {};
-    COLLECTIONS.forEach((k) => { beforeCounts[k] = Array.isArray(localState?.[k]) ? localState[k].length : 0; });
-
-    const merged = mergeState(localState, remotePayload);
-    if (!merged) return;
-    prepareState(merged);
-    applyTombstones(merged);
-
-    const removedIds = {};
-    COLLECTIONS.forEach((k) => {
-      const localArr = Array.isArray(localState?.[k]) ? localState[k] : [];
-      const mergedArr = Array.isArray(merged[k]) ? merged[k] : [];
-      const localIds = new Set(localArr.map((it) => it && it.id).filter(Boolean));
-      const mergedIds = new Set(mergedArr.map((it) => it && it.id).filter(Boolean));
-      const removed = [...localIds].filter((id) => !mergedIds.has(id));
-      if (removed.length) removedIds[k] = removed;
+    // Normalizar remote para o formato {colecao: [itens com id/updatedAt/deletedAt]}
+    const remoteState = {};
+    COLLECTIONS.forEach((c) => {
+      remoteState[c] = Array.isArray(remote && remote[c]) ? remote[c] : [];
     });
-    const afterCounts = {};
-    COLLECTIONS.forEach((k) => { afterCounts[k] = Array.isArray(merged[k]) ? merged[k].length : 0; });
 
-    console.log('[PimentaFin/sync] pullAndMerge:', JSON.stringify({ beforeCounts, afterCounts, removedIds, mergedSavedQuotes: merged.savedQuotes ? merged.savedQuotes.length : 0 }));
+    // Merge por item: maior updatedAt vence; tombstone (deletedAt) respeitado;
+    // array vazio é estado válido; ausência nunca ressuscita item.
+    const merged = PF.data.mergeState(localState, remoteState);
+    if (!merged) return;
 
     const mergedStr = JSON.stringify(merged);
     const localStr = JSON.stringify(localState || {});
@@ -367,22 +135,22 @@ function bumpRev() {
     }
 
     lastPayload = merged;
-    const ok = await pushRemote(merged, false);
-    if (ok && merged) clearConfirmedTombstones(merged);
+    const ok = await pushToFirestore(merged);
     setStatus(ok ? 'Sincronizado' : 'Offline');
     if (ok) bumpRev();
   }
 
   function flushOnExit() {
-    const merged = prepareState(mergeState(readLocalState(), lastPayload));
-    applyTombstones(merged);
+    const merged = PF.data.mergeState(readLocalState(), {});
     if (!merged) return;
     lastPayload = merged;
-    pushRemote(merged, true);
+    pushToFirestore(merged);
   }
 
   async function initSync() {
-    await pullAndMerge();
+    try {
+      await pullAndMerge();
+    } catch {}
     watchLocal();
 
     document.addEventListener('visibilitychange', () => {
@@ -410,11 +178,9 @@ function bumpRev() {
     now: async () => {
       if (debounceTimer) clearTimeout(debounceTimer);
       setStatus('Salvando');
-      const merged = prepareState(mergeState(readLocalState(), lastPayload));
-      applyTombstones(merged);
+      const merged = PF.data.mergeState(readLocalState(), {});
       if (window.PF && window.PF.state) Object.assign(window.PF.state, merged);
-      const ok = await pushRemote(merged, false);
-      if (ok && merged) clearConfirmedTombstones(merged);
+      const ok = await pushToFirestore(merged);
       setStatus(ok ? 'Sincronizado' : 'Offline');
       if (ok) bumpRev();
       return ok;
@@ -435,9 +201,9 @@ function bumpRev() {
   if (typeof origInit === 'function') {
     PF.init = function () {
       origInit();
-      initSync();
+      PF.firebase.ready.then(() => initSync()).catch(() => initSync());
     };
   } else {
-    initSync();
+    PF.firebase.ready.then(() => initSync()).catch(() => initSync());
   }
 })();

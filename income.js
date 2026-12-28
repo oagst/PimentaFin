@@ -5,6 +5,8 @@
   PF.register('income', {
     render() {
       const state = PF.state;
+      const incomes = PF.data ? PF.data.activeItems(state, 'incomes') : (state.incomes || []);
+      const exits = PF.data ? PF.data.activeItems(state, 'exits') : (state.exits || []);
       return `
         <div class="grid grid-cols-1 lg:grid-cols-5 gap-6 fade-in">
           <!-- Formulário de Entrada -->
@@ -69,14 +71,14 @@
           <div class="lg:col-span-2 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
             <h3 class="font-bold text-base mb-1">Histórico de Entradas</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Últimos recebimentos lançados no sistema</p>
-            ${state.incomes.length === 0 ? `
+            ${incomes.length === 0 ? `
               <div class="flex-1 flex flex-col items-center justify-center py-10 text-center text-sm text-slate-500 dark:text-slate-400 gap-2">
                 <i data-lucide="inbox" class="w-8 h-8 opacity-40"></i>
                 <span>Nenhuma entrada lançada ainda.</span>
               </div>
             ` : `
               <div class="divide-y divide-slate-100 dark:divide-slate-800/60 overflow-y-auto max-h-[460px]">
-                ${state.incomes.slice().reverse().map(inc => {
+                ${incomes.slice().reverse().map(inc => {
                   const isEditing = editingIncomeId === inc.id;
                   return `
                   <div class="py-3 flex items-start justify-between gap-2 ${isEditing ? 'bg-amber-50/40 dark:bg-amber-900/30 rounded-xl p-2' : ''}">
@@ -141,17 +143,17 @@
           </div>
 
           <!-- Histórico de Saídas -->
-          <div class="lg:col-span-2 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-blue-800/80 shadow-sm flex flex-col border-l-4 border-blue-500">
+          <div class="lg:col-span-2 p-5 rounded-2xl bg-white dark:bg-slate-900 border border-blue-200 dark:border-slate-800/80 shadow-sm flex flex-col border-l-4 border-blue-500">
             <h3 class="font-bold text-base mb-1 text-blue-600 dark:text-blue-400">Histórico de Saídas</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Últimas saídas lançadas no sistema</p>
-            ${state.exits.length === 0 ? `
+            ${exits.length === 0 ? `
               <div class="flex-1 flex flex-col items-center justify-center py-10 text-center text-sm text-slate-500 dark:text-slate-400 gap-2">
                 <i data-lucide="minus" class="w-8 h-8 opacity-40"></i>
                 <span>Nenhuma saída lançada ainda.</span>
               </div>
             ` : `
               <div class="divide-y divide-slate-100 dark:divide-slate-800/60 overflow-y-auto max-h-[460px]">
-                ${state.exits.slice().reverse().map(ex => {
+                ${exits.slice().reverse().map(ex => {
                   const isEditing = editingExitId === ex.id;
                   return `
                   <div class="py-3 flex items-start justify-between gap-2 ${isEditing ? 'bg-blue-50/40 dark:bg-blue-900/30 rounded-xl p-2' : ''}">
@@ -275,13 +277,15 @@
         });
 
         PF.state.monthRevenueSoFar = Number(((PF.state.monthRevenueSoFar || 0) + val).toFixed(2));
-        PF.state.incomes.push({
+        const now = new Date().toISOString();
+        PF.data.createItem(PF.state, 'incomes', {
           id: PF.uid(),
           date: fd.get('date'),
           source: fd.get('source').trim(),
           amount: val,
           facultyShare: fac,
-          updatedAt: new Date().toISOString()
+          updatedAt: now,
+          deletedAt: null,
         });
         PF.saveState();
         PF.toast(`Entrada de ${PF.fmtBRL(val)} distribuída! (${PF.fmtBRL(fac)} pra Faculdade)`);
@@ -309,6 +313,7 @@
           inc.amount = val;
           inc.facultyShare = fac;
           inc.updatedAt = new Date().toISOString();
+          inc.deletedAt = null;
           editingIncomeId = null;
           PF.saveState();
           PF.toast('Entrada atualizada!');
@@ -316,15 +321,12 @@
         });
       });
 
-      // Apagar Entrada
+      // Apagar Entrada (soft delete)
       document.querySelectorAll('[data-del-income]').forEach(btn => {
         btn.addEventListener('click', () => {
           if (!confirm('Tem certeza que deseja apagar esta entrada? Isso não estorna os saldos já alocados nas caixinhas.')) return;
           const id = btn.dataset.delIncome;
-          if (!PF.state.deleted_ids) PF.state.deleted_ids = {};
-          if (!PF.state.deleted_ids.incomes) PF.state.deleted_ids.incomes = [];
-          if (!PF.state.deleted_ids.incomes.includes(id)) PF.state.deleted_ids.incomes.push(id);
-          PF.state.incomes = PF.state.incomes.filter(x => x.id !== id);
+          PF.data.softDeleteItem(PF.state, 'incomes', id);
           PF.saveState();
           PF.toast('Entrada removida.');
           PF.render();
@@ -336,12 +338,14 @@
         e.preventDefault();
         const fd = new FormData(e.target);
         const val = Math.max(0.01, parseFloat(fd.get('amount')) || 0);
-        PF.state.exits.push({
+        const now = new Date().toISOString();
+        PF.data.createItem(PF.state, 'exits', {
           id: PF.uid(),
           date: fd.get('date'),
           desc: fd.get('desc').trim(),
           amount: val,
-          updatedAt: new Date().toISOString()
+          updatedAt: now,
+          deletedAt: null,
         });
         PF.saveState();
         PF.toast(`Saída de ${PF.fmtBRL(val)} registrada!`);
@@ -366,6 +370,7 @@
           ex.desc = descInp.value.trim() || ex.desc;
           ex.amount = Math.max(0.01, parseFloat(amtInp.value) || 0);
           ex.updatedAt = new Date().toISOString();
+          ex.deletedAt = null;
           editingExitId = null;
           PF.saveState();
           PF.toast('Saída atualizada!');
@@ -373,15 +378,12 @@
         });
       });
 
-      // Apagar Saída
+      // Apagar Saída (soft delete)
       document.querySelectorAll('[data-del-exit]').forEach(btn => {
         btn.addEventListener('click', () => {
           if (!confirm('Tem certeza que deseja apagar esta saída? Isso não estorna saldos das caixinhas.')) return;
           const id = btn.dataset.delExit;
-          if (!PF.state.deleted_ids) PF.state.deleted_ids = {};
-          if (!PF.state.deleted_ids.exits) PF.state.deleted_ids.exits = [];
-          if (!PF.state.deleted_ids.exits.includes(id)) PF.state.deleted_ids.exits.push(id);
-          PF.state.exits = PF.state.exits.filter(x => x.id !== id);
+          PF.data.softDeleteItem(PF.state, 'exits', id);
           PF.saveState();
           PF.toast('Saída removida.');
           PF.render();
@@ -410,7 +412,6 @@
         lines.forEach((line, idx) => {
           const t = line.trim();
           if (!t) return;
-          // Remove marcador de lista
           const clean = t.replace(/^[-*•]\s*/, '');
           const parts = clean.split(',').map(p => p.trim());
           if (parts.length < 2) {
@@ -449,11 +450,14 @@
         if (!exits.length) return;
         if (!confirm(`Importar ${exits.length} saída(s)? Isso não altera saldos das caixinhas.`)) return;
         const now = new Date().toISOString();
+        const activeExits = PF.data ? PF.data.activeItems(PF.state, 'exits') : (PF.state.exits || []);
         exits.forEach(e => {
-          // Deduplicar por descricao + data + valor já existentes
-          const existe = PF.state.exits.some(x => x.desc === e.desc && x.amount === e.amount && x.date === e.date);
+          const existe = activeExits.some(x => x.desc === e.desc && x.amount === e.amount && x.date === e.date);
           if (!existe) {
-            PF.state.exits.push({ id: PF.uid(), date: e.date, desc: e.desc, amount: e.amount, updatedAt: now });
+            PF.data.createItem(PF.state, 'exits', {
+              id: PF.uid(), date: e.date, desc: e.desc, amount: e.amount,
+              updatedAt: now, deletedAt: null,
+            });
           }
         });
         PF.saveState();

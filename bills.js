@@ -87,8 +87,9 @@
   PF.register('bills', {
     render() {
       const state = PF.state;
-      const recBills = state.bills.filter(b => b.recurring);
-      const onceBills = state.bills.filter(b => !b.recurring);
+      const allBills = PF.data ? PF.data.activeItems(state, 'bills') : (state.bills || []);
+      const recBills = allBills.filter(b => b.recurring);
+      const onceBills = allBills.filter(b => !b.recurring);
       const totalRec = recBills.reduce((s, b) => s + (Number(b.amount) || 0), 0);
       const totalPaid = recBills.filter(b => b.paid).reduce((s, b) => s + (Number(b.amount) || 0), 0);
       const totalReceiv = state.receivables.filter(r => !r.paid).reduce((s, r) => s + (Number(r.amount) || 0), 0);
@@ -179,10 +180,7 @@
       document.querySelectorAll('[data-del-bill]').forEach(el => {
         el.addEventListener('click', () => {
           const id = el.dataset.delBill;
-          if (!PF.state.deleted_ids) PF.state.deleted_ids = {};
-          if (!PF.state.deleted_ids.bills) PF.state.deleted_ids.bills = [];
-          if (!PF.state.deleted_ids.bills.includes(id)) PF.state.deleted_ids.bills.push(id);
-          PF.state.bills = PF.state.bills.filter(x => x.id !== id);
+          PF.data.softDeleteItem(PF.state, 'bills', id);
           PF.saveState();
           PF.render();
         });

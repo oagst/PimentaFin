@@ -59,7 +59,8 @@
 
   function debtBalance(d) {
     if (d.subItems && d.subItems.length) {
-      return Number(d.subItems.filter(si => !si.paid).reduce((s, si) => s + (Number(si.price) || 0), 0).toFixed(2));
+      const activeSubs = PF.data ? d.subItems.filter(PF.data.isActive) : d.subItems;
+      return Number(activeSubs.filter(si => !si.paid).reduce((s, si) => s + (Number(si.price) || 0), 0).toFixed(2));
     }
     return Number(d.balance || 0);
   }
@@ -292,7 +293,7 @@
     render() {
       migrateLegacyDebts();
       const state = PF.state;
-      const debts = state.debts || [];
+      const debts = PF.data ? PF.data.activeItems(state, 'debts') : (state.debts || []);
       const totalOpen = debts.reduce((s, d) => s + debtBalance(d), 0);
       const totalOriginal = debts.reduce((s, d) => s + (Number(d.original) || 0), 0);
 
@@ -344,7 +345,7 @@
 
                   ${hasSub ? `
                     <div class="space-y-1.5 max-h-40 overflow-y-auto">
-                      ${d.subItems.map(si => `
+                      ${(PF.data ? d.subItems.filter(PF.data.isActive) : d.subItems).map(si => `
                         <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-100 dark:border-slate-700">
                           <div class="flex items-center gap-2 min-w-0">
                             <button data-res-toggle-sub="${d.id}" data-si="${si.id}" class="w-4 h-4 rounded-md flex items-center justify-center shrink-0 transition ${si.paid ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600'}">
@@ -426,16 +427,13 @@
         btn.addEventListener('click', () => openEditSubItemModal(btn.dataset.resEditSub, btn.dataset.si));
       });
 
-      // Remover sub-item
+      // Remover sub-item (soft delete)
       document.querySelectorAll('[data-res-del-sub]').forEach(btn => {
         btn.addEventListener('click', () => {
           const d = PF.state.debts.find(x => x.id === btn.dataset.resDelSub);
           if (!d || !d.subItems) return;
           const siId = btn.dataset.si;
-          if (!PF.state.deleted_ids) PF.state.deleted_ids = {};
-          if (!PF.state.deleted_ids.debtsSubItems) PF.state.deleted_ids.debtsSubItems = [];
-          if (!PF.state.deleted_ids.debtsSubItems.includes(siId)) PF.state.deleted_ids.debtsSubItems.push(siId);
-          d.subItems = d.subItems.filter(x => x.id !== siId);
+          PF.data.softDeleteItem(d, 'subItems', siId);
           PF.saveState();
           PF.render();
         });

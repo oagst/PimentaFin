@@ -311,7 +311,7 @@
       const q = ensureQuoteShape();
       const d = q.discount;
       const t = calcQuoteTotals(q);
-      const saved = PF.state.savedQuotes || [];
+      const saved = PF.data ? PF.data.activeItems(PF.state, 'savedQuotes') : (PF.state.savedQuotes || []);
       const customPkgs = loadCustomPackages();
       const metricsMap = new Map(t.itemMetrics.map(m => [m.id, m]));
 
@@ -1006,16 +1006,13 @@
           sq.client === q.client && sq.project === q.project && sq.total === t.total && sq.createdAt === PF.todayISO()
         );
         if (jaExiste) { PF.toast('Orçamento duplicado ignorado.'); PF.render(); return; }
-        PF.state.savedQuotes.push({ id: PF.uid(), client: q.client, project: q.project, total: t.total, createdAt: PF.todayISO(), status: 'Enviado', updatedAt: new Date().toISOString() });
+        PF.data.createItem(PF.state, 'savedQuotes', { id: PF.uid(), client: q.client, project: q.project, total: t.total, createdAt: PF.todayISO(), status: 'Enviado', updatedAt: new Date().toISOString(), deletedAt: null });
         PF.saveState(); PF.toast('Orçamento salvo!'); PF.render();
       }));
 
       document.querySelectorAll('[data-del-quote]').forEach(btn => btn.addEventListener('click', () => {
         const id = btn.dataset.delQuote;
-        if (!PF.state.deleted_ids) PF.state.deleted_ids = {};
-        if (!PF.state.deleted_ids.savedQuotes) PF.state.deleted_ids.savedQuotes = [];
-        if (!PF.state.deleted_ids.savedQuotes.includes(id)) PF.state.deleted_ids.savedQuotes.push(id);
-        PF.state.savedQuotes = PF.state.savedQuotes.filter(x => x.id !== id);
+        PF.data.softDeleteItem(PF.state, 'savedQuotes', id);
         PF.saveState(); PF.render();
       }));
 

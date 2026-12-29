@@ -1,0 +1,16 @@
+# PimentaFin — arquivos que NÃO entram no GitHub
+
+# Dados pessoais / backups (ignorados por regra do projeto: nunca subir JSON de backup)
+*.json
+
+# Compactados e temporários
+*.zip
+*.tar.gz
+tmp_*
+*-tmp
+temp/
+
+# Artefatos do sistema
+.DS_Store
+Thumbs.db
+desktop.ini

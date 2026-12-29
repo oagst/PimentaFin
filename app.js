@@ -1,13 +1,14 @@
 window.PF = (() => {
-  const STORAGE_KEY = 'pimentafin_v2_state';
+  const STORAGE_KEY_BASE = 'pimentafin_v2_state';
   const THEME_KEY = 'pimentafin_v2_theme';
 
   const NAV = [
-    { id: 'dashboard', label: 'Painel & Caixinhas', short: 'Painel', icon: 'layout-dashboard', subtitle: 'Nubank (Pessoal) + Inter (Pimenta Audiovisual)' },
+    { id: 'dashboard', label: 'Painel & Caixinhas', short: 'Painel', icon: 'layout-dashboard', subtitle: 'Escopos Pessoal e Profissional' },
     { id: 'income', label: 'Entradas (1/3 + Prioridade)', short: 'Entradas', icon: 'arrow-down-left', subtitle: 'Regra de 1/3 para Faculdade e fila de prioridades' },
     { id: 'bills', label: 'Contas Fixas & Reembolso', short: 'Contas', icon: 'calendar-clock', subtitle: 'Despesas mensais e controle separado do ventilador' },
     { id: 'debts', label: 'Dívidas & Abatimentos', short: 'Dívidas', icon: 'shield-alert', subtitle: 'Notebook, Lucas Equipamentos e Gimbal (YouTube)' },
     { id: 'quotes', label: 'Construtor de Orçamentos', short: 'Orçar', icon: 'file-spreadsheet', subtitle: 'Orçamentos Pimenta Audiovisual prontos pro WhatsApp' },
+    { id: 'projects', label: 'Projetos & Entregas', short: 'Projetos', icon: 'folder-kanban', subtitle: 'Projetos vinculados a orçamentos, links do Drive e prazos' },
     { id: 'research', label: 'Pesquisa & Preços', short: 'Pesquisa', icon: 'search', subtitle: 'Compras locais, carrinho e comparação por loja' },
   ];
 
@@ -26,56 +27,27 @@ window.PF = (() => {
 
   function defaultState() {
     return {
-      revenueGoal: 3809.90,
-      incomeGoal: 3500.00,
-      facultyMonthlyGoal: 1500.00,
-      equipMonthlyGoal: 250.00,
-      monthRevenueSoFar: 0,
-      refNoticeDismissed: false,
-      buckets: [
-        { id: 'faculdade', bank: 'Nubank', name: 'Faculdade', balance: 0, goal: 1500.00, desc: 'Prioridade absoluta: 1/3 de cada entrada.', color: '#10b981', icon: 'graduation-cap', priority: 1 },
-        { id: 'fatura', bank: 'Nubank', name: 'Fatura do Cartão', balance: 67.53, goal: 150.00, desc: 'Dinheiro separado para pagar a fatura.', color: '#a855f7', icon: 'credit-card', priority: 2 },
-        { id: 'dia_a_dia', bank: 'Nubank', name: 'Dia a Dia', balance: 270.33, goal: 0, desc: 'Gastos cotidianos e pequenas despesas.', color: '#3b82f6', icon: 'coffee', priority: 5 },
-        { id: 'lazer', bank: 'Nubank', name: 'Lazer', balance: 67.53, goal: 0, desc: 'Diversão sem comprometer outras despesas.', color: '#f59e0b', icon: 'gamepad-2', priority: 6 },
-        { id: 'reserva_pessoal', bank: 'Nubank', name: 'Reserva Pessoal', balance: 181.96, goal: 0, desc: 'Segurança e imprevistos pessoais.', color: '#14b8a6', icon: 'shield-check', priority: 4 },
-        { id: 'notebook', bank: 'Nubank', name: 'Notebook', balance: 46.69, goal: 923.32, desc: 'Reserva específica para quitar o notebook.', color: '#ec4899', icon: 'laptop', priority: 7 },
-        { id: 'reinvestimento', bank: 'Inter', name: 'Reinvestimento', balance: 473.13, goal: 250.00, desc: 'Equipamentos e crescimento da Pimenta.', color: '#f97316', icon: 'trending-up', priority: 3 },
-        { id: 'reserva_pro', bank: 'Inter', name: 'Reserva Profissional', balance: 202.80, goal: 0, desc: 'Proteção financeira da Pimenta Audiovisual.', color: '#fb923c', icon: 'briefcase', priority: 8 },
+      scopes: [
+        { id: 'personal', label: 'Pessoal' },
+        { id: 'professional', label: 'Profissional' }
       ],
-      bills: [
-        { id: 'b1', name: 'Faculdade', bank: 'Nubank', amount: 1500.00, recurring: true, paid: false, dueDay: 10 },
-        { id: 'b2', name: 'Transporte', bank: 'Nubank', amount: 680.00, recurring: true, paid: false, dueDay: 5 },
-        { id: 'b3', name: 'Inter (compromisso 1)', bank: 'Inter', amount: 52.00, recurring: true, paid: false, dueDay: 15 },
-        { id: 'b4', name: 'Inter (compromisso 2)', bank: 'Inter', amount: 37.96, recurring: true, paid: false, dueDay: 5 },
-        { id: 'b5', name: 'Nubank (parcelas arredondadas)', bank: 'Nubank', amount: 150.00, recurring: true, paid: false, dueDay: 10 },
-        { id: 'b6', name: 'Google One', bank: 'Nubank', amount: 50.00, recurring: true, paid: false, dueDay: 13 },
-        { id: 'b7', name: 'Prime Video', bank: 'Nubank', amount: 19.90, recurring: true, paid: false, dueDay: 22 },
-        { id: 'b8', name: 'Lightroom Mobile', bank: 'Nubank', amount: 9.90, recurring: true, paid: false, dueDay: 10 },
-        { id: 'b9', name: 'Cobrança única Nubank', bank: 'Nubank', amount: 166.73, recurring: false, paid: false, dueDay: 10 },
-      ],
-      receivables: [
-        { id: 'r1', title: 'Ventilador — Parcela 1/3', owner: 'Outra pessoa', amount: 122.65, paid: false, note: 'Abater / cobrar na fatura' },
-        { id: 'r2', title: 'Ventilador — Parcela 2/3', owner: 'Outra pessoa', amount: 122.65, paid: false, note: 'Abater / cobrar na fatura' },
-        { id: 'r3', title: 'Ventilador — Parcela 3/3', owner: 'Outra pessoa', amount: 122.64, paid: false, note: 'Abater / cobrar na fatura' },
-      ],
-      debts: [
-        { id: 'd_notebook', name: 'Notebook', original: 923.32, balance: 923.32, note: 'Intenção: quitar no fim do verão 2026/2027.', mode: 'cash', logs: [] },
-        { id: 'd_lucas_eq', name: 'Lucas — Equipamentos', original: 3123.32, balance: 3123.32, note: 'Dívida composta: Amaran 200D, monitor e balão chinês.', mode: 'cash', logs: [], subItems: [
-          { id: 'si_amaran', name: 'Amaran 200D', price: 1200.00, paid: false },
-          { id: 'si_monitor', name: 'Monitor', price: 1500.00, paid: false },
-          { id: 'si_balao', name: 'Balão Chinês', price: 423.32, paid: false },
-        ] },
-        { id: 'd_lucas_gimbal', name: 'Lucas — Gimbal (YouTube)', original: 600.00, balance: 600.00, note: 'Abatimento por serviço (permuta), fora do caixa normal.', mode: 'service', logs: [] },
-      ],
+      buckets: [],
+      bills: [],
+      debts: [],
+      receivables: [],
       incomes: [],
       exits: [],
+      cardItems: [],
+      statementItems: [],
+      cardInstallments: [],
+      shoppingList: [],
       quoteDraft: {
         client: '',
         project: '',
         quoteDate: todayISO(),
         projectStart: '',
         projectEnd: '',
-        notes: 'Entrega em até 5 dias úteis após aprovação. Sinal de 50% para início.',
+        notes: '',
         discount: {
           editValueHalf: false,
           editScopeHalf: false,
@@ -84,34 +56,52 @@ window.PF = (() => {
           totalPct: 0,
           customFixed: 0
         },
-        items: [
-          { id: uid(), type: 'captacao', label: 'Captação com equipamento próprio', qty: 2, unit: 'hora', unitPrice: 200 },
-          { id: uid(), type: 'edicao', label: 'Edição de vídeo', qty: 3, unit: 'hora', unitPrice: 100 },
-        ]
+        items: [],
+        deliverables: []
       },
       savedQuotes: [],
+      projects: [],
       deleted_ids: {}
     };
   }
 
-  // Completa salvamentos incompletos (sem caixinhas), sem descartar o que existe
+  // Resolve a chave de localStorage isolada por usuário autenticado.
+  // Sem login (uid nulo) → chave '_anon': nunca carrega dados de terceiros, nasce zerado.
+  function storageKeyFor(uid) {
+    return uid ? `${STORAGE_KEY_BASE}_${uid}` : `${STORAGE_KEY_BASE}_anon`;
+  }
+
   function repairState(s) {
     if (!s || Array.isArray(s.buckets)) return s;
     const base = defaultState();
     const fixed = { ...base, ...s };
-    ['bills', 'debts', 'receivables'].forEach((k) => {
+    ['bills', 'debts', 'receivables', 'incomes', 'exits'].forEach((k) => {
       if (!Array.isArray(s[k]) || !s[k].length) fixed[k] = base[k];
     });
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(fixed)); } catch (e) {}
+    try { localStorage.setItem(STORAGE_KEY_BASE, JSON.stringify(fixed)); } catch (e) {}
     return fixed;
   }
 
-  let state = repairState(PF.data && PF.data.loadState ? PF.data.loadState() : null) || defaultState();
+  let state = null;
+  let currentStorageKey = null;
   let activeTab = 'dashboard';
   const views = {};
 
+  function loadPersistedState(uid) {
+    const key = storageKeyFor(uid);
+    currentStorageKey = key;
+    const loaded = PF.data && PF.data.loadState ? PF.data.loadState(key) : null;
+    // Modo sem login nunca carrega dados salvos (evita vazar dados de outro e-mail).
+    if (!uid) return defaultState();
+    return loaded || defaultState();
+  }
+
   function saveState() {
-    try { PF.data && PF.data.saveState ? PF.data.saveState(state) : localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+    if (!currentStorageKey) currentStorageKey = storageKeyFor(PF.firebase && PF.firebase.uid);
+    try {
+      if (PF.data && PF.data.saveState) PF.data.saveState(state, currentStorageKey);
+      else localStorage.setItem(currentStorageKey, JSON.stringify(state));
+    } catch (e) {}
   }
 
   function applyTheme(mode) {
@@ -127,7 +117,7 @@ window.PF = (() => {
   function toast(msg, kind = 'success') {
     const root = document.getElementById('toast-root');
     const el = document.createElement('div');
-    const cls = kind === 'error' ? 'bg-rose-600 text-white' : kind === 'info' ? 'bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900' : 'bg-emerald-600 text-white';
+    const cls = kind === 'error' ? 'bg-red/20 pf-text-red border border-red/30' : kind === 'info' ? 'bg-red/10 pf-text-paper-soft border border-red/20' : 'bg-red/10 pf-text-paper border border-red/20';
     el.className = `pointer-events-auto px-4 py-2.5 rounded-xl text-sm font-medium shadow-lg fade-in ${cls}`;
     el.textContent = msg;
     root.appendChild(el);
@@ -172,19 +162,19 @@ window.PF = (() => {
       <div class="p-6 space-y-4">
         <div class="flex items-center justify-between">
           <h3 class="text-lg font-bold">Backup & Dados</h3>
-          <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+          <button type="button" data-close-modal class="p-1.5 rounded-lg pf-text-paper-soft hover:bg-red/10 transition"><i data-lucide="x" class="w-5 h-5"></i></button>
         </div>
-        <p class="text-xs text-slate-500 dark:text-slate-400">Tudo fica salvo no seu navegador. Exporte JSON para backup seguro.</p>
+        <p class="text-xs pf-text-paper-soft">Tudo fica salvo no seu navegador, isolado pelo seu e-mail do Google. Exporte JSON para backup seguro.</p>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <button id="btn-export-json" class="py-3 px-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-semibold flex items-center justify-center gap-2"><i data-lucide="download" class="w-4 h-4 text-emerald-500"></i> Exportar JSON</button>
-          <label class="cursor-pointer py-3 px-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-sm font-semibold flex items-center justify-center gap-2">
-            <i data-lucide="upload" class="w-4 h-4 text-blue-500"></i> Importar JSON
+          <button id="btn-export-json" class="py-3 px-4 rounded-xl pf-btn-red text-sm font-semibold flex items-center justify-center gap-2"><i data-lucide="download" class="w-4 h-4 pf-text-paper"></i> Exportar JSON</button>
+          <label class="cursor-pointer py-3 px-4 rounded-xl pf-btn-red text-sm font-semibold flex items-center justify-center gap-2">
+            <i data-lucide="upload" class="w-4 h-4 pf-text-paper"></i> Importar JSON
             <input id="input-import-json" type="file" accept=".json" class="hidden" />
           </label>
         </div>
-        <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-between gap-2">
-          <button id="btn-reset-ref" class="text-xs font-semibold px-3 py-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800">Restaurar briefing 20/06</button>
-          <button id="btn-zero-balances" class="text-xs font-semibold px-3 py-2 rounded-lg bg-rose-500/15 text-rose-500 hover:bg-rose-500 hover:text-white transition">Zerar saldos das caixinhas</button>
+        <div class="pt-3 border-t pf-border-paper flex justify-between gap-2">
+          <button id="btn-reset-ref" class="text-xs font-semibold px-3 py-2 rounded-lg pf-text-paper-soft hover:bg-red/10">Restaurar estado neutro</button>
+          <button id="btn-zero-balances" class="text-xs font-semibold px-3 py-2 rounded-lg bg-red/10 pf-text-red hover:bg-red/20 transition">Zerar saldos das caixinhas</button>
         </div>
       </div>
     `);
@@ -201,20 +191,29 @@ window.PF = (() => {
       r.onload = () => {
         try {
           const p = JSON.parse(String(r.result));
+          closeModal();
+          if (p.schema === 'pimentafin-import-v1') {
+            PF.import.openImportModal(p);
+            return;
+          }
+          if (p.schema === 'pimentafin-lista-compra-v1') {
+            const res = PF.import.importShoppingList(p);
+            if (!res.ok) { PF.toast(res.error, 'error'); return; }
+            toast('Lista de compra importada: ' + res.applied + ' item(ns).'); render();
+            return;
+          }
           if (!Array.isArray(p.buckets)) throw new Error();
           state = PF.data ? PF.data.normalizeState(p) : p;
-          saveState(); closeModal(); toast('Backup importado!'); render();
+          saveState(); toast('Backup importado!'); render();
         } catch { toast('Arquivo inválido.', 'error'); }
       };
       r.readAsText(f);
     });
     document.getElementById('btn-reset-ref').addEventListener('click', () => {
-      state = defaultState(); saveState(); closeModal(); toast('Briefing restaurado!'); render();
+      state = defaultState(); saveState(); closeModal(); toast('Estado restaurado ao neutro!'); render();
     });
     document.getElementById('btn-zero-balances').addEventListener('click', () => {
       state.buckets.forEach(b => b.balance = 0);
-      state.monthRevenueSoFar = 0;
-      state.refNoticeDismissed = true;
       saveState(); closeModal(); toast('Saldos zerados!'); render();
     });
   }
@@ -224,13 +223,13 @@ window.PF = (() => {
     const mn = document.getElementById('mobile-nav');
     dn.innerHTML = NAV.map(item => {
       const active = activeTab === item.id;
-      return `<button data-tab="${item.id}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${active ? 'bg-orange-500/15 text-orange-600 dark:text-orange-400 font-semibold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/70'}">
+      return `<button data-tab="${item.id}" class="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition ${active ? 'bg-red/10 border border-red/20 pf-text-red font-semibold' : 'pf-text-paper-soft hover:bg-red/10 transition'}">
         <i data-lucide="${item.icon}" class="w-4 h-4"></i><span>${item.label}</span>
       </button>`;
     }).join('');
     mn.innerHTML = NAV.map(item => {
       const active = activeTab === item.id;
-      return `<button data-tab="${item.id}" class="flex flex-col items-center justify-center gap-1 text-[10px] font-medium ${active ? 'text-orange-600 dark:text-orange-400 font-semibold' : 'text-slate-500 dark:text-slate-400'}">
+      return `<button data-tab="${item.id}" class="flex flex-col items-center justify-center gap-1 text-[10px] font-medium ${active ? 'pf-text-red font-semibold' : 'pf-text-paper-soft'}">
         <i data-lucide="${item.icon}" class="w-5 h-5"></i><span>${item.short}</span>
       </button>`;
     }).join('');
@@ -252,10 +251,9 @@ window.PF = (() => {
       main.innerHTML = mod.render();
       if (mod.bind) mod.bind();
       document.querySelectorAll('[data-goto]').forEach(el => el.addEventListener('click', () => { activeTab = el.dataset.goto; render(); }));
-      // se o gráfico falhar, o resto da tela continua funcionando
       try { if (mod.afterRender) mod.afterRender(); } catch (e) { console.warn('[PimentaFin] gráfico falhou:', e); }
     } else {
-      main.innerHTML = `<div class="p-6 text-sm text-slate-500">Módulo "${activeTab}" ainda não carregado.</div>`;
+      main.innerHTML = `<div class="p-6 text-sm pf-text-paper-soft">Módulo "${activeTab}" ainda não carregado.</div>`;
     }
     if (window.lucide) window.lucide.createIcons();
   }
@@ -272,7 +270,19 @@ window.PF = (() => {
     document.getElementById('btn-theme-mobile').addEventListener('click', toggleTheme);
     document.getElementById('modal-root').addEventListener('click', (e) => { if (e.target.id === 'modal-root') closeModal(); });
     try { if (localStorage.getItem(THEME_KEY) === 'light') applyTheme('light'); } catch (e) {}
+
+    // Estado inicial: sempre zerado sem login.
+    state = loadPersistedState(PF.firebase && PF.firebase.uid);
     render();
+
+    // Ao logar/deslogar, recarrega o estado isolado pelo UID do usuário.
+    if (PF.firebase && PF.firebase.auth) {
+      PF.firebase.auth.onAuthStateChanged((user) => {
+        const u = user && !user.isAnonymous ? user : null;
+        state = loadPersistedState(u ? u.uid : null);
+        render();
+      });
+    }
   }
 
   return {

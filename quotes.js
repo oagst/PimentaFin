@@ -76,7 +76,7 @@
     deliverables: [
       { title: 'Vídeo final editado', qty: 3, status: 'Pendente', note: 'Formato vertical 9:16' }
     ],
-    notes: 'Entrega em até 5 dias úteis após aprovação. Sinal de 50% para início.'
+    notes: 'Entrega em até 7 dias úteis após aprovação. Sinal de 50% para início.'
   }, null, 2);
 
   function fmtHours(h) {
@@ -182,7 +182,53 @@
       q.deliverables = buildDefaultDeliverablesFromItems(q.items);
     }
 
+    if (typeof q.rentalMode !== 'string') q.rentalMode = 'show';
+    if (!['show', 'discount', 'hide'].includes(q.rentalMode)) q.rentalMode = 'show';
+    q.rentalDiscountPct = Math.max(0, Math.min(100, Number(q.rentalDiscountPct) || 0));
+
+    q.items = q.items.map(it => {
+      it.hideUnitPrice = Boolean(it.hideUnitPrice);
+      return it;
+    });
+
     return q;
+  }
+
+  function newQuote() {
+    PF.state.quoteDraft = {
+      client: '',
+      project: '',
+      quoteDate: PF.todayISO(),
+      projectStart: '',
+      projectEnd: '',
+      notes: 'Entrega em até 7 dias úteis após aprovação. Sinal de 50% para início.',
+      discount: {
+        editValueHalf: false,
+        editScopeHalf: false,
+        captureHalf: false,
+        transportFree: false,
+        totalPct: 0,
+        customFixed: 0
+      },
+      rentalMode: 'show',
+      rentalDiscountPct: 0,
+      items: [],
+      deliverables: []
+    };
+    PF.saveState();
+    PF.render();
+  }
+
+  // Detecta pacote mensal de vídeo: item de edição em modo vídeo com múltiplos vídeos
+  function detectPackageKind(q) {
+    const items = q && q.items ? q.items : [];
+    const hasMultiVideoEdit = items.some(it =>
+      it.type === 'edicao' && it.videoMode && (Number(it.videoCount) || 0) >= 2
+    );
+    const hasVideoEdit = items.some(it => it.type === 'edicao' && it.videoMode);
+    if (hasMultiVideoEdit) return 'pacote_mensal';
+    if (hasVideoEdit) return 'video';
+    return 'padrao';
   }
 
   function calcQuoteTotals(q) {
@@ -213,8 +259,12 @@
 
     const servicesSub = capSub + editEffectiveSub + extraSub;
     const equipSub = q.items
-      .filter(it => it.type === 'equipamento')
-      .reduce((s, it) => s + (servicesSub * ((Number(it.equipPct) || 0) / 100)), 0);
+      .filter(it => it.type === 'equipamento' && q.rentalMode !== 'hide')
+      .reduce((s, it) => {
+        let v = servicesSub * ((Number(it.equipPct) || 0) / 100);
+        if (q.rentalMode === 'discount') v *= 1 - (q.rentalDiscountPct / 100);
+        return s + v;
+      }, 0);
 
     const grossSubtotal = capSub + editGrossSub + transSub + equipSub + extraSub;
 
@@ -262,27 +312,27 @@
       <form id="form-create-pkg" class="p-6 space-y-4">
         <div class="flex items-center justify-between">
           <h3 class="text-lg font-bold">Criar Novo Pacote</h3>
-          <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+          <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-red/10 pf-text-paper-soft transition"><i data-lucide="x" class="w-5 h-5"></i></button>
         </div>
-        <p class="text-xs text-slate-500">Salva os itens atuais do orçamento como um pacote reutilizável no navegador.</p>
+        <p class="text-xs pf-text-paper-soft">Salva os itens atuais do orçamento como um pacote reutilizável no navegador.</p>
         <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1">Nome do pacote</label>
-          <input name="name" required placeholder="Ex.: Reels Mensal Clínicas" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm" />
+          <label class="block text-xs font-medium pf-text-paper-soft mb-1">Nome do pacote</label>
+          <input name="name" required placeholder="Ex.: Reels Mensal Clínicas" class="w-full px-3 py-2.5 rounded-xl pf-bg-surface border pf-border-paper text-sm" />
         </div>
         <div>
-          <label class="block text-xs font-medium text-slate-500 mb-1">Categoria</label>
-          <select name="category" class="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm">
+          <label class="block text-xs font-medium pf-text-paper-soft mb-1">Categoria</label>
+          <select name="category" class="w-full px-3 py-2.5 rounded-xl pf-bg-surface border pf-border-paper text-sm">
             <option value="Vídeo">Vídeo</option>
             <option value="Fotografia">Fotografia</option>
             <option value="Híbrido">Híbrido</option>
           </select>
         </div>
-        <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-500">
+        <div class="p-3 rounded-xl pf-bg-surface border pf-border-paper text-xs pf-text-paper-soft">
           Itens incluídos: <strong>${base.items.length}</strong>
         </div>
         <div class="flex justify-end gap-2">
-          <button type="button" data-close-modal class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm">Cancelar</button>
-          <button type="submit" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-sm font-semibold">Salvar Pacote</button>
+          <button type="button" data-close-modal class="px-4 py-2 rounded-xl border pf-border-paper text-sm pf-text-paper-soft">Cancelar</button>
+          <button type="submit" class="px-5 py-2 rounded-xl pf-btn-red text-sm font-semibold">Salvar Pacote</button>
         </div>
       </form>
     `);
@@ -327,120 +377,118 @@
 
       return `
         <div class="space-y-6 fade-in">
-          <div class="grid grid-cols-1 xl:grid-cols-5 gap-6">
-            <div class="xl:col-span-3 p-5 sm:p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 shadow-sm space-y-5">
+          <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_380px] gap-6 w-full">
+            <div class="p-5 sm:p-6 rounded-2xl pf-bg-surface border pf-border-paper shadow-sm space-y-5 w-full">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 class="text-lg font-bold">Montar Orçamento — Pimenta Audiovisual</h2>
-                  <p class="text-xs text-slate-500 dark:text-slate-400">Edição R$ 100/h • Captação R$ 200/h (mín. 2h) • Transporte livre</p>
+                  <p class="text-xs pf-text-paper-soft">Edição R$ 100/h • Captação R$ 200/h (mín. 2h) • Transporte livre</p>
                 </div>
                 <div class="flex flex-wrap gap-1.5">
-                  <button data-action="open-packages-modal" class="px-2.5 py-1.5 rounded-lg bg-purple-500/15 text-purple-600 dark:text-purple-400 hover:bg-purple-500 hover:text-white text-xs font-semibold transition flex items-center gap-1">
+                  <button data-action="new-quote" class="px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-xs font-semibold transition flex items-center gap-1">
+                    <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Novo Orçamento
+                  </button>
+                  <button data-action="open-packages-modal" class="px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-xs font-semibold transition flex items-center gap-1">
                     <i data-lucide="package" class="w-3.5 h-3.5"></i> Carregar Pacote
                   </button>
-                  <button data-action="open-create-pkg-modal" class="px-2.5 py-1.5 rounded-lg bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500 hover:text-white text-xs font-semibold transition flex items-center gap-1">
+                  <button data-action="open-create-pkg-modal" class="px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-xs font-semibold transition flex items-center gap-1">
                     <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i> Criar Pacote
                   </button>
-                  <button data-action="open-ai-import-modal" class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-white text-xs font-semibold transition flex items-center gap-1">
+                  <button data-action="open-ai-import-modal" class="px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-xs font-semibold transition flex items-center gap-1">
                     <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> Importar da IA
                   </button>
                 </div>
               </div>
 
-              <div class="flex flex-wrap gap-1.5">
-                <button data-add-qitem="captacao" class="px-2.5 py-1.5 rounded-lg bg-orange-500/15 text-orange-600 dark:text-orange-400 hover:bg-orange-500 hover:text-white text-xs font-semibold transition">+ Captação</button>
-                <button data-add-qitem="edicao" class="px-2.5 py-1.5 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 hover:bg-blue-500 hover:text-white text-xs font-semibold transition">+ Edição</button>
-                <button data-add-qitem="transporte" class="px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500 hover:text-white text-xs font-semibold transition">+ Transporte</button>
-                <button data-add-qitem="equipamento" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 text-rose-600 dark:text-rose-400 hover:bg-rose-500 hover:text-white text-xs font-semibold transition">+ Equipamento</button>
-                <button data-add-qitem="extra" class="px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-semibold transition">+ Item extra</button>
-              </div>
+              <!-- Área 1 — Quem é o cliente e qual o projeto -->
+              <section class="p-4 rounded-xl pf-bg-surface border pf-border-paper space-y-3">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="user" class="w-4 h-4 pf-text-paper-soft"></i>
+                  <span class="text-xs font-bold uppercase tracking-wider pf-text-paper-soft">Área 1 — Quem é o cliente e qual o projeto</span>
+                </div>
+                <p class="text-[11px] pf-text-paper-soft">Dados do cliente e do projeto.</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-xs font-medium pf-text-paper-soft mb-1">Cliente</label>
+                    <input id="q-client" value="${PF.esc(q.client)}" placeholder="Nome do cliente" class="w-full px-3 py-2 rounded-xl pf-bg-surface border pf-border-paper text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium pf-text-paper-soft mb-1">Projeto</label>
+                    <input id="q-project" value="${PF.esc(q.project)}" placeholder="Ex.: Ensaio / Vídeo Mensal" class="w-full px-3 py-2 rounded-xl pf-bg-surface border pf-border-paper text-sm" />
+                  </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="block text-xs font-medium pf-text-paper-soft mb-1">Data do orçamento</label>
+                    <input id="q-date" type="date" value="${PF.esc(q.quoteDate)}" class="w-full px-3 py-2 rounded-xl pf-bg-surface border pf-border-paper text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium pf-text-paper-soft mb-1">Projeto (Início)</label>
+                    <input id="q-start" type="date" value="${PF.esc(q.projectStart)}" class="w-full px-3 py-2 rounded-xl pf-bg-surface border pf-border-paper text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium pf-text-paper-soft mb-1">Projeto (Fim / opcional)</label>
+                    <input id="q-end" type="date" value="${PF.esc(q.projectEnd)}" class="w-full px-3 py-2 rounded-xl pf-bg-surface border pf-border-paper text-sm" />
+                  </div>
+                </div>
+              </section>
 
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-medium text-slate-500 mb-1">Cliente</label>
-                  <input id="q-client" value="${PF.esc(q.client)}" placeholder="Nome do cliente" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm" />
+              <!-- Área 2 — Quantas horas vou gastar no projeto -->
+              <section class="p-4 rounded-xl pf-bg-surface border pf-border-paper space-y-3">
+                <div class="flex items-center gap-2">
+                  <i data-lucide="clock" class="w-4 h-4 pf-text-paper-soft"></i>
+                  <span class="text-xs font-bold uppercase tracking-wider pf-text-paper-soft">Área 2 — Quantas horas vou gastar no projeto</span>
                 </div>
-                <div>
-                  <label class="block text-xs font-medium text-slate-500 mb-1">Projeto</label>
-                  <input id="q-project" value="${PF.esc(q.project)}" placeholder="Ex.: Ensaio / Vídeo Mensal" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm" />
+                <p class="text-[11px] pf-text-paper-soft">Captação e edição (tempo gasto no projeto).</p>
+                <div class="flex flex-wrap gap-1.5">
+                  <button data-add-qitem="captacao" class="px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-xs font-semibold transition">+ Captação</button>
+                  <button data-add-qitem="edicao" class="px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-xs font-semibold transition">+ Edição</button>
                 </div>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label class="block text-xs font-medium text-slate-500 mb-1">Data do orçamento</label>
-                  <input id="q-date" type="date" value="${PF.esc(q.quoteDate)}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-xs font-medium text-slate-500 mb-1">Projeto (Início)</label>
-                  <input id="q-start" type="date" value="${PF.esc(q.projectStart)}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm" />
-                </div>
-                <div>
-                  <label class="block text-xs font-medium text-slate-500 mb-1">Projeto (Fim / opcional)</label>
-                  <input id="q-end" type="date" value="${PF.esc(q.projectEnd)}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-sm" />
-                </div>
-              </div>
 
               <div class="space-y-2">
-                ${q.items.map(it => {
-                  if (it.type === 'equipamento') {
-                    const eqVal = t.servicesSub * ((Number(it.equipPct) || 0) / 100);
-                    return `
-                      <div class="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-rose-500/5 border border-rose-500/20">
-                        <div class="col-span-12 sm:col-span-5">
-                          <input list="equip-list" data-qfield="label" data-qid="${it.id}" value="${PF.esc(it.label)}" placeholder="Qual equipamento?" class="w-full px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm" />
-                        </div>
-                        <div class="col-span-5 sm:col-span-3 flex items-center gap-1">
-                          <input type="number" step="1" min="0" data-qfield="equipPct" data-qid="${it.id}" value="${it.equipPct}" class="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right text-xs sm:text-sm tabular" title="% sobre serviços" />
-                          <span class="text-xs font-semibold text-rose-500">%</span>
-                        </div>
-                        <div class="col-span-6 sm:col-span-3 text-right text-xs sm:text-sm font-bold tabular text-rose-500">${PF.fmtBRL(eqVal)}</div>
-                        <button data-del-qitem="${it.id}" class="col-span-1 flex justify-end text-slate-400 hover:text-rose-500 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
-                      </div>`;
-                  }
-
+                ${q.items.filter(it => it.type === 'captacao' || it.type === 'edicao').map(it => {
                   const m = metricsMap.get(it.id) || { baseQty: it.qty, effectiveQty: it.qty, grossLine: 0, effectiveLine: 0 };
                   const isEdit = it.type === 'edicao';
 
                   if (isEdit && it.videoMode) {
                     return `
-                      <div class="p-3 rounded-xl bg-blue-500/5 border border-blue-500/20 space-y-2.5">
+                      <div class="p-3 rounded-xl bg-red/10 border border-red/20 space-y-2.5">
                         <div class="grid grid-cols-12 gap-2 items-center">
-                          <input data-qfield="label" data-qid="${it.id}" value="${PF.esc(it.label)}" class="col-span-10 sm:col-span-7 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm" />
-                          <button type="button" data-toggle-videomode="${it.id}" class="col-span-2 sm:col-span-4 px-2 py-1.5 rounded-lg bg-blue-500/15 text-blue-600 dark:text-blue-400 text-[11px] font-semibold hover:bg-blue-500 hover:text-white transition">Modo Livre</button>
-                          <button data-del-qitem="${it.id}" class="col-span-1 flex justify-end text-slate-400 hover:text-rose-500 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+                          <input data-qfield="label" data-qid="${it.id}" value="${PF.esc(it.label)}" class="col-span-10 sm:col-span-7 px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-xs sm:text-sm" />
+                          <button type="button" data-toggle-videomode="${it.id}" class="col-span-2 sm:col-span-4 px-2 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft text-[11px] font-semibold hover:bg-red/10 hover:text-white transition">Modo Livre</button>
+                          <button data-del-qitem="${it.id}" class="col-span-1 flex justify-end pf-text-paper-soft hover:bg-red/10 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
                         </div>
                         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                           <div>
-                            <label class="block text-[10px] text-slate-500 mb-0.5">Qtd. vídeos</label>
-                            <input type="number" step="1" min="1" data-qfield="videoCount" data-qid="${it.id}" value="${it.videoCount}" class="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right text-xs tabular" />
+                            <label class="block text-[10px] pf-text-paper-soft mb-0.5">Qtd. vídeos</label>
+                            <input type="number" step="1" min="1" data-qfield="videoCount" data-qid="${it.id}" value="${it.videoCount}" class="w-full px-2 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-right text-xs tabular" />
                           </div>
                           <div>
-                            <label class="block text-[10px] text-slate-500 mb-0.5">Preset</label>
-                            <select data-qfield="presetId" data-qid="${it.id}" class="w-full px-1.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs">
+                            <label class="block text-[10px] pf-text-paper-soft mb-0.5">Preset</label>
+                            <select data-qfield="presetId" data-qid="${it.id}" class="w-full px-1.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-xs">
                               ${VIDEO_PRESETS.map(p => `<option value="${p.id}" ${it.presetId === p.id ? 'selected' : ''}>${p.label} (${fmtHours(p.hours)})</option>`).join('')}
                               <option value="custom" ${it.presetId === 'custom' ? 'selected' : ''}>Personalizado</option>
                             </select>
                           </div>
                           <div>
-                            <label class="block text-[10px] text-slate-500 mb-0.5">Horas/vídeo</label>
-                            <input type="number" step="0.25" min="0.25" data-qfield="videoHours" data-qid="${it.id}" value="${it.videoHours}" class="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right text-xs tabular" />
+                            <label class="block text-[10px] pf-text-paper-soft mb-0.5">Horas/vídeo</label>
+                            <input type="number" step="0.25" min="0.25" data-qfield="videoHours" data-qid="${it.id}" value="${it.videoHours}" class="w-full px-2 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-right text-xs tabular" />
                           </div>
                           <div>
-                            <label class="block text-[10px] text-slate-500 mb-0.5">R$/hora</label>
-                            <input type="number" step="1" min="0" data-qfield="unitPrice" data-qid="${it.id}" value="${it.unitPrice}" class="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right text-xs tabular" />
+                            <label class="block text-[10px] pf-text-paper-soft mb-0.5">R$/hora</label>
+                            <input type="number" step="1" min="0" data-qfield="unitPrice" data-qid="${it.id}" value="${it.unitPrice}" class="w-full px-2 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-right text-xs tabular" />
                           </div>
                         </div>
-                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-blue-500/15">
-                          <span class="text-slate-600 dark:text-slate-300 tabular">
+                        <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1 border-t border-red/20">
+                          <span class="pf-text-paper tabular">
                             ${it.videoCount} vídeo(s) × ${fmtHours(it.videoHours)} =
                             ${d.editScopeHalf
-                              ? `<span class="line-through text-slate-400">${fmtHours(m.baseQty)}</span> <strong class="text-amber-500">${fmtHours(m.effectiveQty)} (-50% escopo)</strong>`
+                              ? `<span class="line-through pf-text-paper-soft">${fmtHours(m.baseQty)}</span> <strong class="pf-text-paper">${fmtHours(m.effectiveQty)} (-50% escopo)</strong>`
                               : `<strong>${fmtHours(m.baseQty)}</strong>`}
                           </span>
                           <span class="font-bold tabular">
                             ${d.editScopeHalf
-                              ? `<span class="line-through text-slate-400 mr-1">${PF.fmtBRL(m.grossLine)}</span><span class="text-amber-500">${PF.fmtBRL(m.effectiveLine)}</span>`
+                              ? `<span class="line-through pf-text-paper-soft mr-1">${PF.fmtBRL(m.grossLine)}</span><span class="pf-text-paper">${PF.fmtBRL(m.effectiveLine)}</span>`
                               : PF.fmtBRL(m.grossLine)}
                           </span>
                         </div>
@@ -448,221 +496,326 @@
                   }
 
                   return `
-                    <div class="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
-                      <div class="grid grid-cols-12 gap-2 items-center">
-                        <input data-qfield="label" data-qid="${it.id}" value="${PF.esc(it.label)}" class="col-span-12 sm:col-span-4 px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs sm:text-sm" />
-                        <div class="col-span-3 sm:col-span-2">
-                          <input type="number" step="0.5" min="0" data-qfield="qty" data-qid="${it.id}" value="${it.qty}" class="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right text-xs tabular" title="Qtd" />
-                        </div>
-                        <div class="col-span-4 sm:col-span-2">
-                          <select data-qfield="unit" data-qid="${it.id}" class="w-full px-1.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs">
+                    <div class="p-2.5 rounded-xl pf-bg-surface border pf-border-paper space-y-2">
+                      <div class="flex flex-wrap items-center gap-2 min-w-0">
+                        <input data-qfield="label" data-qid="${it.id}" value="${PF.esc(it.label)}" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-xs sm:text-sm" />
+                        <div class="flex items-center gap-2 min-w-0">
+                          <input type="number" step="0.5" min="0" data-qfield="qty" data-qid="${it.id}" value="${it.qty}" class="w-20 px-2 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-right text-xs tabular" title="Qtd" />
+                          <select data-qfield="unit" data-qid="${it.id}" class="w-28 px-1.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-xs min-w-0">
                             ${QUOTE_UNITS.map(u => `<option value="${u.v}" ${it.unit === u.v ? 'selected' : ''}>${u.l}</option>`).join('')}
                           </select>
                         </div>
-                        <div class="col-span-4 sm:col-span-2">
-                          <input type="number" step="1" min="0" data-qfield="unitPrice" data-qid="${it.id}" value="${it.unitPrice}" class="w-full px-2 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-right text-xs tabular" title="Valor unit." />
+                        <input type="number" step="1" min="0" data-qfield="unitPrice" data-qid="${it.id}" value="${it.unitPrice}" class="w-24 px-2 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-right text-xs tabular" title="Valor unit." />
+                        <label class="flex items-center gap-1 text-[10px] whitespace-nowrap min-w-0">
+                          <input type="checkbox" data-qfield="hideUnitPrice" data-qid="${it.id}" ${it.hideUnitPrice ? 'checked' : ''} class="rounded" />
+                          <span class="pf-text-paper-soft whitespace-nowrap text-xs">ocultar valor unitário</span>
+                        </label>
+                        <div class="text-right text-xs font-bold tabular min-w-[56px]">
+                          ${isEdit && d.editScopeHalf ? `<span class="pf-text-paper">${PF.fmtBRL(m.effectiveLine)}</span>` : PF.fmtBRL(m.grossLine)}
                         </div>
-                        <div class="col-span-10 sm:col-span-1 text-right text-xs font-bold tabular">
-                          ${isEdit && d.editScopeHalf ? `<span class="text-amber-500">${PF.fmtBRL(m.effectiveLine)}</span>` : PF.fmtBRL(m.grossLine)}
-                        </div>
-                        <button data-del-qitem="${it.id}" class="col-span-2 sm:col-span-1 flex justify-end text-slate-400 hover:text-rose-500 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+                        <button data-del-qitem="${it.id}" class="flex-0 shrink-0 pf-text-paper-soft hover:bg-red/10 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
                       </div>
-                      ${isEdit ? `<div class="flex justify-end"><button type="button" data-toggle-videomode="${it.id}" class="text-[11px] font-semibold text-blue-500 hover:underline">Usar presets de vídeo (Qtd × Preset)</button></div>` : ''}
+                      ${isEdit ? `<div class="flex justify-end"><button type="button" data-toggle-videomode="${it.id}" class="text-[11px] font-semibold pf-text-paper-soft hover:bg-red/10">Usar presets de vídeo (Qtd × Preset)</button></div>` : ''}
                     </div>`;
                 }).join('')}
-                <datalist id="equip-list">${EQUIP_SUGGESTIONS.map(e => `<option value="${e}">`).join('')}</datalist>
               </div>
 
-              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
-                <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Desconto Inteligente & Escopo</p>
+              <div class="p-4 rounded-xl pf-bg-surface border pf-border-paper space-y-3">
+                <p class="text-xs font-bold uppercase tracking-wider pf-text-paper-soft">Desconto Inteligente & Escopo</p>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                  <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-900">
+                  <label class="flex items-center gap-2 p-2 rounded-lg border pf-border-paper cursor-pointer hover:bg-red/10 pf-text-paper-soft">
                     <input type="checkbox" id="qd-edit-val-half" ${d.editValueHalf ? 'checked' : ''} class="rounded" />
                     <span><strong>-50% valor da edição</strong> (parceria/amigo)</span>
                   </label>
-                  <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-900">
+                  <label class="flex items-center gap-2 p-2 rounded-lg border pf-border-paper cursor-pointer hover:bg-red/10 pf-text-paper-soft">
                     <input type="checkbox" id="qd-edit-scope-half" ${d.editScopeHalf ? 'checked' : ''} class="rounded" />
                     <span><strong>-50% tempo de edição</strong> (escopo menor)</span>
                   </label>
-                  <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-900">
+                  <label class="flex items-center gap-2 p-2 rounded-lg border pf-border-paper cursor-pointer hover:bg-red/10 pf-text-paper-soft">
                     <input type="checkbox" id="qd-cap-half" ${d.captureHalf ? 'checked' : ''} class="rounded" />
                     <span>-50% na Captação</span>
                   </label>
-                  <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 dark:border-slate-800 cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-900">
+                  <label class="flex items-center gap-2 p-2 rounded-lg border pf-border-paper cursor-pointer hover:bg-red/10 pf-text-paper-soft">
                     <input type="checkbox" id="qd-trans-free" ${d.transportFree ? 'checked' : ''} class="rounded" />
                     <span>Cortesia no Transporte</span>
                   </label>
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                   <div>
-                    <label class="block text-[11px] text-slate-500 mb-1">Desconto % no total</label>
-                    <input id="qd-pct" type="number" step="1" min="0" max="100" value="${d.totalPct}" class="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs tabular text-right" />
+                    <label class="block text-[11px] pf-text-paper-soft mb-1">Desconto % no total</label>
+                    <input id="qd-pct" type="number" step="1" min="0" max="100" value="${d.totalPct}" class="w-full px-3 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-xs tabular text-right" />
                   </div>
                   <div>
-                    <label class="block text-[11px] text-slate-500 mb-1">Desconto livre (R$)</label>
-                    <input id="qd-fixed" type="number" step="1" min="0" value="${d.customFixed}" class="w-full px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs tabular text-right" />
+                    <label class="block text-[11px] pf-text-paper-soft mb-1">Desconto livre (R$)</label>
+                    <input id="qd-fixed" type="number" step="1" min="0" value="${d.customFixed}" class="w-full px-3 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-xs tabular text-right" />
                   </div>
                 </div>
               </div>
+            </section>
 
-              <!-- Tabela de Entregáveis (gancho Ilha de Edição) -->
-              <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <p class="text-xs font-bold uppercase tracking-wider text-slate-500">Entregáveis (Base Ilha de Edição)</p>
-                    <p class="text-[11px] text-slate-500">Checklist vinculado ao orçamento para revisão.</p>
-                  </div>
+            <!-- Área 3 — O que vou precisar entregar -->
+            <section class="p-4 rounded-xl pf-bg-surface border pf-border-paper space-y-3">
+              <div class="flex items-center gap-2">
+                <i data-lucide="check-circle" class="w-4 h-4 pf-text-paper-soft"></i>
+                <span class="text-xs font-bold uppercase tracking-wider pf-text-paper-soft">Área 3 — O que vou precisar entregar</span>
+              </div>
+              <p class="text-[11px] pf-text-paper-soft">Entregáveis vinculados ao orçamento.</p>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p class="text-xs font-bold uppercase tracking-wider pf-text-paper-soft">Entregáveis (Base Ilha de Edição)</p>
+                  <p class="text-[11px] pf-text-paper-soft">Checklist vinculado ao orçamento para revisão.</p>
+                </div>
                   <div class="flex gap-1.5">
-                    <button type="button" data-action="sync-deliverables" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold hover:bg-slate-100 dark:hover:bg-slate-900">Sincronizar itens</button>
-                    <button type="button" data-action="add-deliverable" class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold hover:bg-emerald-500 hover:text-white transition">+ Entregável</button>
+                    <button type="button" data-action="sync-deliverables" class="px-2.5 py-1 rounded-lg border pf-border-paper text-[11px] font-semibold pf-text-paper-soft hover:bg-red/10 hover:text-white">Sincronizar itens</button>
+                    <button type="button" data-action="add-deliverable" class="px-2.5 py-1 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft text-[11px] font-semibold hover:bg-red/10 hover:text-white transition">+ Entregável</button>
                   </div>
                 </div>
                 <div class="space-y-2">
                   ${q.deliverables.map(del => `
-                    <div class="grid grid-cols-12 gap-2 items-center p-2 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
-                      <input data-delfield="title" data-delid="${del.id}" value="${PF.esc(del.title)}" placeholder="Entregável" class="col-span-6 sm:col-span-4 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-transparent text-xs" />
-                      <input type="number" min="1" data-delfield="qty" data-delid="${del.id}" value="${del.qty}" class="col-span-2 sm:col-span-1 px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700 bg-transparent text-xs text-right tabular" />
-                      <select data-delfield="status" data-delid="${del.id}" class="col-span-4 sm:col-span-2 px-1.5 py-1 rounded border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs">
+                    <div class="grid grid-cols-12 gap-2 items-center p-2 rounded-lg pf-bg-surface border pf-border-paper">
+                      <input data-delfield="title" data-delid="${del.id}" value="${PF.esc(del.title)}" placeholder="Entregável" class="col-span-6 sm:col-span-4 px-2 py-1 rounded border pf-border-paper bg-transparent text-xs" />
+                      <input type="number" min="1" data-delfield="qty" data-delid="${del.id}" value="${del.qty}" class="col-span-2 sm:col-span-1 px-1.5 py-1 rounded border pf-border-paper bg-transparent text-xs text-right tabular" />
+                      <select data-delfield="status" data-delid="${del.id}" class="col-span-4 sm:col-span-2 px-1.5 py-1 rounded border pf-border-paper pf-bg-surface text-xs">
                         ${DELIVERABLE_STATUSES.map(st => `<option value="${st}" ${del.status === st ? 'selected' : ''}>${st}</option>`).join('')}
                       </select>
-                      <input data-delfield="note" data-delid="${del.id}" value="${PF.esc(del.note)}" placeholder="Obs." class="col-span-10 sm:col-span-4 px-2 py-1 rounded border border-slate-200 dark:border-slate-700 bg-transparent text-xs" />
-                      <button type="button" data-del-deliverable="${del.id}" class="col-span-2 sm:col-span-1 flex justify-end text-slate-400 hover:text-rose-500"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                      <input data-delfield="note" data-delid="${del.id}" value="${PF.esc(del.note)}" placeholder="Obs." class="col-span-10 sm:col-span-4 px-2 py-1 rounded border pf-border-paper bg-transparent text-xs" />
+                      <button type="button" data-del-deliverable="${del.id}" class="col-span-2 sm:col-span-1 flex justify-end pf-text-paper-soft hover:bg-red/10"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
                     </div>
                   `).join('')}
                 </div>
               </div>
+            </section>
+          </div>
+          <div class="space-y-4 pt-2">
+              <div class="flex items-center gap-2">
+                <i data-lucide="package" class="w-4 h-4 pf-text-paper-soft"></i>
+                <span class="text-xs font-bold uppercase tracking-wider pf-text-paper-soft">Área 4 — O que vou precisar levar de material</span>
+              </div>
+              <p class="text-[11px] pf-text-paper-soft">Equipamento, transporte e extras.</p>
+
+              <div class="p-3 rounded-xl pf-bg-surface border pf-border-paper space-y-2">
+                <p class="text-xs font-bold uppercase tracking-wider pf-text-paper-soft">Modo de aluguel</p>
+                <select id="q-rental-mode" class="w-full px-2 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-xs">
+                  <option value="show" ${q.rentalMode === 'show' ? 'selected' : ''}>Mostrar valor do aluguel</option>
+                  <option value="discount" ${q.rentalMode === 'discount' ? 'selected' : ''}>Mostrar valor do aluguel mas com desconto</option>
+                  <option value="hide" ${q.rentalMode === 'hide' ? 'selected' : ''}>Não citar itens no orçamento</option>
+                </select>
+                <div id="q-rental-discount-wrap" class="${q.rentalMode === 'discount' ? '' : 'hidden'}">
+                  <label class="block text-[11px] pf-text-paper-soft mb-1">Desconto no aluguel (%)</label>
+                  <input id="q-rental-discount" type="number" step="1" min="0" max="100" value="${q.rentalDiscountPct}" class="w-full px-2 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-right text-xs tabular" />
+                </div>
+                <div class="flex items-center gap-2 text-xs">
+                  <input type="checkbox" id="q-hide-rental-price" ${q.hideRentalPrice ? 'checked' : ''} class="rounded" />
+                  <label for="q-hide-rental-price" class="pf-text-paper-soft">Ocultar valor do aluguel no orçamento</label>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap gap-1.5">
+                <button data-add-qitem="transporte" class="px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-xs font-semibold transition">+ Transporte</button>
+                <button data-add-qitem="equipamento" class="px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-xs font-semibold transition">+ Equipamento</button>
+                <button data-add-qitem="extra" class="px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-xs font-semibold transition">+ Item extra</button>
+              </div>
+
+              <div class="space-y-2">
+                ${q.items.filter(it => it.type === 'transporte' || it.type === 'equipamento' || it.type === 'extra').map(it => {
+                  if (it.type === 'equipamento') {
+                    const eqVal = t.servicesSub * ((Number(it.equipPct) || 0) / 100);
+                    return `
+                      <div class="grid grid-cols-12 gap-2 items-center p-2.5 rounded-xl bg-red/10 border border-red/20">
+                        <div class="col-span-12 sm:col-span-5">
+                          <input list="equip-list" data-qfield="label" data-qid="${it.id}" value="${PF.esc(it.label)}" placeholder="Qual equipamento?" class="w-full px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-xs sm:text-sm" />
+                        </div>
+                        <div class="col-span-5 sm:col-span-3 flex items-center gap-1">
+                          <input type="number" step="1" min="0" data-qfield="equipPct" data-qid="${it.id}" value="${it.equipPct}" class="w-full px-2 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-right text-xs sm:text-sm tabular" title="% sobre serviços" />
+                          <span class="text-xs font-semibold pf-text-paper">%</span>
+                        </div>
+                        <div class="col-span-4 sm:col-span-3 text-right text-xs sm:text-sm font-bold tabular pf-text-paper">${PF.fmtBRL(eqVal)}</div>
+                        <div class="col-span-2 sm:col-span-1 flex items-center gap-1">
+                          <label class="flex items-center gap-1 text-[10px]">
+                            <input type="checkbox" data-qfield="hideUnitPrice" data-qid="${it.id}" ${it.hideUnitPrice ? 'checked' : ''} class="rounded" />
+                            <span class="pf-text-paper-soft">ocultar valor</span>
+                          </label>
+                        </div>
+                        <button data-del-qitem="${it.id}" class="col-span-1 flex justify-end pf-text-paper-soft hover:bg-red/10 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+                      </div>`;
+                  }
+
+                  const m = metricsMap.get(it.id) || { baseQty: it.qty, effectiveQty: it.qty, grossLine: 0, effectiveLine: 0 };
+                  return `
+                    <div class="p-2.5 rounded-xl pf-bg-surface border pf-border-paper space-y-2">
+                      <div class="grid grid-cols-12 gap-2 items-center">
+                        <input data-qfield="label" data-qid="${it.id}" value="${PF.esc(it.label)}" class="col-span-12 sm:col-span-4 px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-xs sm:text-sm" />
+                        <div class="col-span-3 sm:col-span-2">
+                          <input type="number" step="0.5" min="0" data-qfield="qty" data-qid="${it.id}" value="${it.qty}" class="w-full px-2 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-right text-xs tabular" title="Qtd" />
+                        </div>
+                        <div class="col-span-4 sm:col-span-2">
+                          <select data-qfield="unit" data-qid="${it.id}" class="w-full px-1.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-xs">
+                            ${QUOTE_UNITS.map(u => `<option value="${u.v}" ${it.unit === u.v ? 'selected' : ''}>${u.l}</option>`).join('')}
+                          </select>
+                        </div>
+                        <div class="col-span-4 sm:col-span-2">
+                          <input type="number" step="1" min="0" data-qfield="unitPrice" data-qid="${it.id}" value="${it.unitPrice}" class="w-full px-2 py-1.5 rounded-lg pf-bg-surface border pf-border-paper text-right text-xs tabular" title="Valor unit." />
+                        </div>
+                        <div class="col-span-4 sm:col-span-2 flex items-center gap-1">
+                          <label class="flex items-center gap-1 text-[10px]">
+                            <input type="checkbox" data-qfield="hideUnitPrice" data-qid="${it.id}" ${it.hideUnitPrice ? 'checked' : ''} class="rounded" />
+                            <span class="pf-text-paper-soft">ocultar valor unitário</span>
+                          </label>
+                        </div>
+                        <div class="col-span-10 sm:col-span-1 text-right text-xs font-bold tabular">
+                          ${PF.fmtBRL(m.grossLine)}
+                        </div>
+                        <button data-del-qitem="${it.id}" class="col-span-2 sm:col-span-1 flex justify-end pf-text-paper-soft hover:bg-red/10 p-1"><i data-lucide="x" class="w-4 h-4"></i></button>
+                      </div>
+                    </div>`;
+                }).join('')}
+                <datalist id="equip-list">${EQUIP_SUGGESTIONS.map(e => `<option value="${e}">`).join('')}</datalist>
+              </div>
 
               <div>
-                <label class="block text-xs font-medium text-slate-500 mb-1">Condições / Observações</label>
-                <textarea id="q-notes" rows="2" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs">${PF.esc(q.notes)}</textarea>
+                <label class="block text-xs font-medium pf-text-paper-soft mb-1">Condições / Observações</label>
+                <textarea id="q-notes" rows="2" class="w-full px-3 py-2 rounded-xl pf-bg-surface border pf-border-paper text-xs">${PF.esc(q.notes)}</textarea>
               </div>
-            </div>
+            </section>
+          </div>
 
-            <div class="xl:col-span-2 space-y-4">
-              <div class="p-6 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white border border-slate-700/60 shadow-xl space-y-4">
+            <div class="space-y-4">
+              <div class="p-6 rounded-2xl pf-bg-surface border pf-border-paper pf-text-paper shadow-xl space-y-4">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-semibold uppercase tracking-wider text-orange-400">Resumo do Orçamento (Cliente)</span>
-                  <i data-lucide="clapperboard" class="w-4 h-4 text-orange-400"></i>
+                  <span class="text-xs font-semibold uppercase tracking-wider pf-text-paper-soft">Resumo do Orçamento (Cliente)</span>
+                  <i data-lucide="clapperboard" class="w-4 h-4 pf-text-paper-soft"></i>
                 </div>
-                <div class="space-y-1.5 text-sm border-b border-slate-700/80 pb-3">
-                  ${t.capSub > 0 ? `<div class="flex justify-between text-slate-300"><span>Captação</span><span class="tabular">${PF.fmtBRL(t.capSub)}</span></div>` : ''}
-                  ${t.editSub > 0 ? `<div class="flex justify-between text-slate-300"><span>Edição</span><span class="tabular">${PF.fmtBRL(t.editEffectiveSub)}</span></div>` : ''}
-                  ${t.transSub > 0 ? `<div class="flex justify-between text-slate-300"><span>Transporte</span><span class="tabular">${PF.fmtBRL(t.transSub)}</span></div>` : ''}
-                  ${t.equipSub > 0 ? `<div class="flex justify-between text-slate-300"><span>Equipamento</span><span class="tabular">${PF.fmtBRL(t.equipSub)}</span></div>` : ''}
-                  ${t.extraSub > 0 ? `<div class="flex justify-between text-slate-300"><span>Extras</span><span class="tabular">${PF.fmtBRL(t.extraSub)}</span></div>` : ''}
-                  ${t.editValueDisc > 0 ? `<div class="flex justify-between text-amber-300"><span>Parceria (-50% valor edição)</span><span class="tabular">-${PF.fmtBRL(t.editValueDisc)}</span></div>` : ''}
-                  ${t.totalDiscount > 0 ? `<div class="flex justify-between text-amber-300"><span>Desconto total</span><span class="tabular">-${PF.fmtBRL(t.totalDiscount)}</span></div>` : ''}
-                  <div class="flex justify-between text-xl font-bold pt-2 border-t border-slate-700/60">
+                <div class="space-y-1.5 text-sm border-b pf-border-paper pb-3">
+                  ${t.capSub > 0 ? `<div class="flex justify-between pf-text-paper-soft"><span>Captação</span><span class="tabular">${PF.fmtBRL(t.capSub)}</span></div>` : ''}
+                  ${t.editSub > 0 ? `<div class="flex justify-between pf-text-paper-soft"><span>Edição</span><span class="tabular">${PF.fmtBRL(t.editEffectiveSub)}</span></div>` : ''}
+                  ${t.transSub > 0 ? `<div class="flex justify-between pf-text-paper-soft"><span>Transporte</span><span class="tabular">${PF.fmtBRL(t.transSub)}</span></div>` : ''}
+                  ${t.equipSub > 0 ? `<div class="flex justify-between pf-text-paper-soft"><span>Equipamento</span><span class="tabular">${PF.fmtBRL(t.equipSub)}</span></div>` : ''}
+                  ${t.extraSub > 0 ? `<div class="flex justify-between pf-text-paper-soft"><span>Extras</span><span class="tabular">${PF.fmtBRL(t.extraSub)}</span></div>` : ''}
+                  ${t.editValueDisc > 0 ? `<div class="flex justify-between pf-text-paper-soft"><span>Parceria (-50% valor edição)</span><span class="tabular">-${PF.fmtBRL(t.editValueDisc)}</span></div>` : ''}
+                  ${t.totalDiscount > 0 ? `<div class="flex justify-between pf-text-paper-soft"><span>Desconto total</span><span class="tabular">-${PF.fmtBRL(t.totalDiscount)}</span></div>` : ''}
+                  <div class="flex justify-between text-xl font-bold pt-2 border-t pf-border-paper">
                     <span>Total ao Cliente</span>
-                    <span class="tabular text-emerald-400">${PF.fmtBRL(t.total)}</span>
+                    <span class="tabular pf-text-paper">${PF.fmtBRL(t.total)}</span>
                   </div>
                 </div>
                 <div class="grid grid-cols-2 gap-2 text-xs">
-                  <div class="p-2.5 rounded-xl bg-amber-500/15 border border-amber-500/30">
-                    <p class="text-amber-300 font-medium">Sinal (50%)</p>
-                    <p class="text-sm font-bold tabular text-white mt-0.5">${PF.fmtBRL(t.signal50)}</p>
+                  <div class="p-2.5 rounded-xl bg-red/10 border border-red/20">
+                    <p class="pf-text-paper-soft font-medium">Sinal (50%)</p>
+                    <p class="text-sm font-bold tabular pf-text-paper mt-0.5">${PF.fmtBRL(t.signal50)}</p>
                   </div>
-                  <div class="p-2.5 rounded-xl bg-white/5 border border-white/10">
-                    <p class="text-slate-300 font-medium">Saldo entrega (50%)</p>
-                    <p class="text-sm font-bold tabular text-white mt-0.5">${PF.fmtBRL(t.balance50)}</p>
+                  <div class="p-2.5 rounded-xl pf-bg-surface2 border pf-border-paper">
+                    <p class="pf-text-paper-soft font-medium">Saldo entrega (50%)</p>
+                    <p class="text-sm font-bold tabular pf-text-paper mt-0.5">${PF.fmtBRL(t.balance50)}</p>
                   </div>
                 </div>
                 <div class="grid grid-cols-2 gap-2">
-                  <button data-action="copy-quote" class="py-2.5 px-3 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                  <button data-action="copy-quote" class="py-2.5 px-3 rounded-xl pf-btn-red font-semibold text-xs transition flex items-center justify-center gap-1.5">
                     <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar p/ WhatsApp
                   </button>
-                  <button data-action="save-quote" class="py-2.5 px-3 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
+                  <button data-action="save-quote" class="py-2.5 px-3 rounded-xl pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white font-semibold text-xs transition flex items-center justify-center gap-1.5">
                     <i data-lucide="save" class="w-3.5 h-3.5"></i> Salvar Proposta
                   </button>
                 </div>
               </div>
 
-              <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-emerald-500/30 shadow-sm space-y-3">
+              <div class="p-5 rounded-2xl pf-bg-surface border pf-border-paper shadow-sm space-y-3">
                 <div class="flex items-center justify-between">
-                  <span class="text-xs font-bold uppercase tracking-wider text-emerald-500">Para onde vai essa grana (só meu)</span>
-                  <i data-lucide="lock" class="w-3.5 h-3.5 text-emerald-500"></i>
+                  <span class="text-xs font-bold uppercase tracking-wider pf-text-paper-soft">Para onde vai essa grana (só meu)</span>
+                  <i data-lucide="lock" class="w-3.5 h-3.5 pf-text-paper-soft"></i>
                 </div>
                 <div class="grid grid-cols-2 gap-2 text-xs mb-3">
-                  <div class="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/20">
-                    <p class="text-blue-600 dark:text-blue-400 font-semibold">Pix Nubank</p>
+                  <div class="p-2.5 rounded-xl bg-red/10 border border-red/20">
+                    <p class="pf-text-paper font-semibold">Pix Nubank</p>
                     <div class="flex items-baseline gap-1">
-                      <span class="text-sm font-bold tabular text-blue-600 dark:text-blue-400">${PF.fmtBRL(nubankPix)}</span>
-                      <button data-copy-pix-nubank data-pix-value="${nubankPix.toFixed(2)}" class="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 hover:bg-blue-500 hover:text-white text-[10px] font-semibold transition flex items-center gap-1" title="Copiar valor Pix Nubank">
+                      <span class="text-sm font-bold tabular pf-text-paper">${PF.fmtBRL(nubankPix)}</span>
+                      <button data-copy-pix-nubank data-pix-value="${nubankPix.toFixed(2)}" class="p-1.5 rounded-lg pf-text-paper-soft hover:bg-red/10 hover:text-white text-[10px] font-semibold transition flex items-center gap-1" title="Copiar valor Pix Nubank">
                         <i data-lucide="copy" class="w-3 h-3"></i> Copiar
                       </button>
                     </div>
-                    <p class="text-[10px] text-slate-500 mt-1">Faculdade + caixinhas Nubank</p>
+                    <p class="text-[10px] pf-text-paper-soft mt-1">Faculdade + caixinhas Nubank</p>
                   </div>
-                  <div class="p-2.5 rounded-xl bg-orange-500/10 border border-orange-500/20">
-                    <p class="text-orange-600 dark:text-orange-400 font-semibold">Pix Inter</p>
+                  <div class="p-2.5 rounded-xl bg-red/10 border border-red/20">
+                    <p class="pf-text-paper font-semibold">Pix Inter</p>
                     <div class="flex items-baseline gap-1">
-                      <span class="text-sm font-bold tabular text-orange-600 dark:text-orange-400">${PF.fmtBRL(interPix)}</span>
-                      <button data-copy-pix-inter data-pix-value="${interPix.toFixed(2)}" class="p-1.5 rounded-lg bg-orange-500/10 text-orange-600 hover:bg-orange-500 hover:text-white text-[10px] font-semibold transition flex items-center gap-1" title="Copiar valor Pix Inter">
+                      <span class="text-sm font-bold tabular pf-text-paper">${PF.fmtBRL(interPix)}</span>
+                      <button data-copy-pix-inter data-pix-value="${interPix.toFixed(2)}" class="p-1.5 rounded-lg pf-text-paper-soft hover:bg-red/10 hover:text-white text-[10px] font-semibold transition flex items-center gap-1" title="Copiar valor Pix Inter">
                         <i data-lucide="copy" class="w-3 h-3"></i> Copiar
                       </button>
                     </div>
-                    <p class="text-[10px] text-slate-500 mt-1">Caixinhas Inter</p>
+                    <p class="text-[10px] pf-text-paper-soft mt-1">Caixinhas Inter</p>
                   </div>
                 </div>
                 <div class="grid grid-cols-2 gap-2 text-xs">
-                  <div class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
-                    <p class="text-emerald-600 dark:text-emerald-400 font-semibold">1/3 Faculdade</p>
+                  <div class="p-2.5 rounded-xl bg-red/10 border border-red/20">
+                    <p class="pf-text-paper font-semibold">1/3 Faculdade</p>
                     <p class="text-base font-bold tabular">${PF.fmtBRL(t.facShare)}</p>
                   </div>
-                  <div class="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/70">
-                    <p class="text-slate-500 font-semibold">2/3 Restantes</p>
+                  <div class="p-2.5 rounded-xl pf-bg-surface2 border pf-border-paper">
+                    <p class="pf-text-paper-soft font-semibold">2/3 Restantes</p>
                     <p class="text-base font-bold tabular">${PF.fmtBRL(t.restShare)}</p>
                   </div>
                 </div>
-                <div class="space-y-1.5 text-xs pt-1 border-t border-slate-100 dark:border-slate-800">
-                  <div class="flex justify-between"><span class="text-slate-500">Nubank • Fatura</span><span class="font-semibold tabular">${PF.fmtBRL(projFatura)}</span></div>
-                  <div class="flex justify-between"><span class="text-slate-500">Inter • Reinvestimento</span><span class="font-semibold tabular text-orange-500">${PF.fmtBRL(projReinv)}</span></div>
-                  <div class="flex justify-between"><span class="text-slate-500">Nubank • Reserva Pessoal</span><span class="font-semibold tabular">${PF.fmtBRL(projResPessoal)}</span></div>
-                  <div class="flex justify-between"><span class="text-slate-500">Nubank • Dia a Dia</span><span class="font-semibold tabular">${PF.fmtBRL(projDia)}</span></div>
-                  <div class="flex justify-between"><span class="text-slate-500">Nubank • Lazer</span><span class="font-semibold tabular">${PF.fmtBRL(projLazer)}</span></div>
+                <div class="space-y-1.5 text-xs pt-1 border-t pf-border-paper">
+                  <div class="flex justify-between"><span class="pf-text-paper-soft">Nubank • Fatura</span><span class="font-semibold tabular">${PF.fmtBRL(projFatura)}</span></div>
+                  <div class="flex justify-between"><span class="pf-text-paper-soft">Inter • Reinvestimento</span><span class="font-semibold tabular pf-text-paper">${PF.fmtBRL(projReinv)}</span></div>
+                  <div class="flex justify-between"><span class="pf-text-paper-soft">Nubank • Reserva Pessoal</span><span class="font-semibold tabular">${PF.fmtBRL(projResPessoal)}</span></div>
+                  <div class="flex justify-between"><span class="pf-text-paper-soft">Nubank • Dia a Dia</span><span class="font-semibold tabular">${PF.fmtBRL(projDia)}</span></div>
+                  <div class="flex justify-between"><span class="pf-text-paper-soft">Nubank • Lazer</span><span class="font-semibold tabular">${PF.fmtBRL(projLazer)}</span></div>
                 </div>
               </div>
 
-              <div class="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 shadow-sm space-y-3">
+              <div class="p-5 rounded-2xl pf-bg-surface border pf-border-paper shadow-sm space-y-3">
                 <h3 class="font-bold text-sm">Orçamentos Salvos (${saved.length})</h3>
                 ${saved.length === 0 ? `
-                  <p class="text-xs text-slate-500 dark:text-slate-400">Salve uma proposta acima para acompanhar ou converter direto em entrada quando o cliente fechar.</p>
+                  <p class="text-xs pf-text-paper-soft">Salve uma proposta acima para acompanhar ou converter direto em entrada quando o cliente fechar.</p>
                 ` : `
                   <div class="space-y-2 max-h-64 overflow-y-auto">
-                    ${saved.slice().reverse().map(sq => `
-                      <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-2">
+                    ${saved.slice()
+                      .sort((a, b) => {
+                        const pa = a.kind === 'pacote_mensal' ? 2 : a.kind === 'video' ? 1 : 0;
+                        const pb = b.kind === 'pacote_mensal' ? 2 : b.kind === 'video' ? 1 : 0;
+                        return pb - pa || new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+                      })
+                      .map(sq => {
+                        const kindLabel = sq.kind === 'pacote_mensal' ? 'Pacote mensal' : sq.kind === 'video' ? 'Vídeo' : 'Padrão';
+                        const kindBg = 'bg-red/10 border border-red/20 pf-text-paper-soft';
+                        return `
+                      <div class="p-3 rounded-xl pf-bg-surface border pf-border-paper space-y-2">
                         <div class="flex items-start justify-between gap-2">
-                          <div class="min-w-0">
+                          <div class="min-w-0 flex items-center gap-2">
+                            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${kindBg}">${kindLabel}</span>
                             <p class="text-sm font-semibold truncate">${PF.esc(sq.project || 'Projeto sem nome')}</p>
-                            <p class="text-xs text-slate-500 truncate">${PF.esc(sq.client || 'Cliente')} • ${PF.fmtDateBR(sq.createdAt)}</p>
                           </div>
-                          <span class="text-sm font-bold text-emerald-500 tabular shrink-0">${PF.fmtBRL(sq.total)}</span>
+                          <span class="text-sm font-bold tabular pf-text-paper shrink-0">${PF.fmtBRL(sq.total)}</span>
                         </div>
+                        <p class="text-xs pf-text-paper-soft truncate">${PF.esc(sq.client || 'Cliente')} • ${PF.fmtDateBR(sq.createdAt)}</p>
                         <div class="flex items-center justify-between gap-2">
-                          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${sq.status === 'Pago' ? 'bg-emerald-500/15 text-emerald-500' : 'bg-amber-500/15 text-amber-500'}">${PF.esc(sq.status)}</span>
+                          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red/10 border border-red/20 pf-text-paper-soft">${PF.esc(sq.status)}</span>
                           <div class="flex items-center gap-1.5">
-                            ${sq.status !== 'Pago' ? `<button data-convert-quote="${sq.id}" class="text-[11px] font-semibold px-2 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white transition">Virou entrada</button>` : ''}
-                            <button data-del-quote="${sq.id}" class="p-1 text-slate-400 hover:text-rose-500"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                            <button data-action="open-quote-detail" data-quote-id="${sq.id}" class="text-[11px] font-semibold px-2 py-1 rounded-lg border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white transition">Detalhes</button>
+                            ${sq.status !== 'Pago' ? `<button data-convert-quote="${sq.id}" class="text-[11px] font-semibold px-2 py-1 rounded-lg pf-btn-red transition">Virou entrada</button>` : ''}
+                            <button data-del-quote="${sq.id}" class="p-1 pf-text-paper-soft hover:bg-red/10"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                           </div>
                         </div>
                       </div>
-                    `).join('')}
+                    `;
+                      }).join('')}
                   </div>
                 `}
               </div>
             </div>
           </div>
 
-          <details class="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800/80 shadow-sm overflow-hidden">
-            <summary class="px-5 py-4 cursor-pointer font-bold text-sm flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800/40">
-              <span class="flex items-center gap-2"><i data-lucide="message-square-quote" class="w-4 h-4 text-orange-500"></i> Sugestões / Argumentos de Negociação (10 frases)</span>
-              <span class="text-xs font-normal text-slate-400">Clique para abrir</span>
+          <details class="rounded-2xl pf-bg-surface border pf-border-paper shadow-sm overflow-hidden">
+            <summary class="px-5 py-4 cursor-pointer font-bold text-sm flex items-center justify-between hover:bg-red/10 pf-text-paper-soft transition">
+              <span class="flex items-center gap-2"><i data-lucide="message-square-quote" class="w-4 h-4 pf-text-paper-soft"></i> Sugestões / Argumentos de Negociação (10 frases)</span>
+              <span class="text-xs pf-text-paper-soft">Clique para abrir</span>
             </summary>
-            <div class="p-4 pt-3 grid grid-cols-1 md:grid-cols-2 gap-2.5 border-t border-slate-100 dark:border-slate-800">
+            <div class="p-4 pt-3 grid grid-cols-1 md:grid-cols-2 gap-2.5 border-t pf-border-paper">
               ${NEGOTIATION_SCRIPTS.map((txt, idx) => `
-                <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
-                  <p class="text-xs text-slate-700 dark:text-slate-300 leading-relaxed"><strong class="text-orange-500">${idx + 1}.</strong> ${PF.esc(txt)}</p>
-                  <button data-copy-script="${idx}" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-orange-500 hover:text-white text-[11px] font-semibold transition">Copiar</button>
+                <div class="p-3 rounded-xl pf-bg-surface border pf-border-paper flex items-start justify-between gap-3">
+                  <p class="text-xs pf-text-paper leading-relaxed"><strong class="pf-text-paper-soft">${idx + 1}.</strong> ${PF.esc(txt)}</p>
+                  <button data-copy-script="${idx}" class="shrink-0 px-2.5 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-[11px] font-semibold transition">Copiar</button>
                 </div>
               `).join('')}
             </div>
@@ -680,6 +833,25 @@
       bindQ('q-client', 'client'); bindQ('q-project', 'project');
       bindQ('q-date', 'quoteDate'); bindQ('q-start', 'projectStart'); bindQ('q-end', 'projectEnd');
       bindQ('q-notes', 'notes');
+
+      document.getElementById('q-rental-mode')?.addEventListener('change', () => {
+        const qd = PF.state.quoteDraft;
+        qd.rentalMode = document.getElementById('q-rental-mode').value;
+        if (qd.rentalMode !== 'discount') qd.rentalDiscountPct = 0;
+        PF.saveState(); PF.render();
+      });
+      document.getElementById('q-rental-discount')?.addEventListener('change', () => {
+        PF.state.quoteDraft.rentalDiscountPct = parseFloat(document.getElementById('q-rental-discount').value) || 0;
+        PF.saveState(); PF.render();
+      });
+      document.getElementById('q-hide-rental-price')?.addEventListener('change', () => {
+        PF.state.quoteDraft.hideRentalPrice = document.getElementById('q-hide-rental-price').checked;
+        PF.saveState();
+      });
+      document.querySelectorAll('[data-action="new-quote"]').forEach(btn => btn.addEventListener('click', () => {
+        newQuote();
+        PF.toast('Orçamento iniciado do zero.');
+      }));
 
       const bindQD = (id, key, isBool = true) => {
         const el = document.getElementById(id);
@@ -790,24 +962,28 @@
           <div class="p-6 space-y-4">
             <div class="flex items-center justify-between">
               <h3 class="text-lg font-bold">Carregar Pacote</h3>
-              <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+              <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-red/10 pf-text-paper-soft transition"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
             <div class="space-y-2">
-              <p class="text-xs font-bold uppercase text-purple-500">Fotografia (R$ 100/h + R$ 10/foto)</p>
-              <button data-load-pkg="foto_entrada" class="w-full text-left p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-purple-500 transition flex justify-between"><span class="text-sm font-semibold">Entrada (1h30 + 10 fotos)</span><span class="text-sm font-bold text-emerald-500">R$ 250</span></button>
-              <button data-load-pkg="foto_essencial" class="w-full text-left p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-purple-500 transition flex justify-between"><span class="text-sm font-semibold">Essencial (2h + 20 fotos)</span><span class="text-sm font-bold text-emerald-500">R$ 400</span></button>
-              <button data-load-pkg="foto_estendido" class="w-full text-left p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-purple-500 transition flex justify-between"><span class="text-sm font-semibold">Estendido (2h30 + 30 fotos)</span><span class="text-sm font-bold text-emerald-500">R$ 550</span></button>
-              <p class="text-xs font-bold uppercase text-orange-500 pt-2">Vídeo Mensal</p>
-              <button data-load-pkg="video_mensal" class="w-full text-left p-3 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-orange-500 transition flex justify-between"><span class="text-sm font-semibold">Padrão (4 vídeos: 2h cap. + 5h ed.)</span><span class="text-sm font-bold text-emerald-500">R$ 700</span></button>
+              <p class="text-xs font-bold uppercase pf-text-paper-soft">Fotografia (R$ 100/h + R$ 10/foto)</p>
+              <button data-load-pkg="foto_entrada" class="w-full text-left p-3 rounded-xl border pf-border-paper hover:border-red/30 transition flex justify-between"><span class="text-sm font-semibold">Entrada (1h30 + 10 fotos)</span><span class="text-sm font-bold pf-text-paper">R$ 250</span></button>
+              <button data-load-pkg="foto_essencial" class="w-full text-left p-3 rounded-xl border pf-border-paper hover:border-red/30 transition flex justify-between"><span class="text-sm font-semibold">Essencial (2h + 20 fotos)</span><span class="text-sm font-bold pf-text-paper">R$ 400</span></button>
+              <button data-load-pkg="foto_estendido" class="w-full text-left p-3 rounded-xl border pf-border-paper hover:border-red/30 transition flex justify-between"><span class="text-sm font-semibold">Estendido (2h30 + 30 fotos)</span><span class="text-sm font-bold pf-text-paper">R$ 550</span></button>
+              <p class="text-xs font-bold uppercase pf-text-paper-soft pt-2">Vídeo Mensal</p>
+              <button data-load-pkg="video_mensal" class="w-full text-left p-3 rounded-xl border pf-border-paper hover:border-red/30 transition flex justify-between"><span class="text-sm font-semibold">Padrão (4 vídeos: 2h cap. + 5h ed.)</span><span class="text-sm font-bold pf-text-paper">R$ 700</span></button>
+              <button data-load-pkg="video_reels" class="w-full text-left p-3 rounded-xl border pf-border-paper hover:border-red/30 transition flex justify-between"><span class="text-sm font-semibold">Reels (1 vídeo: 1h cap. + 1h ed.)</span><span class="text-sm font-bold pf-text-paper">R$ 300</span></button>
+              <button data-load-pkg="video_entrevista" class="w-full text-left p-3 rounded-xl border pf-border-paper hover:border-red/30 transition flex justify-between"><span class="text-sm font-semibold">Entrevista (2h cap. + 3h ed.)</span><span class="text-sm font-bold pf-text-paper">R$ 500</span></button>
+              <button data-load-pkg="video_evento" class="w-full text-left p-3 rounded-xl border pf-border-paper hover:border-red/30 transition flex justify-between"><span class="text-sm font-semibold">Evento Completo (4h cap. + 6h ed.)</span><span class="text-sm font-bold pf-text-paper">R$ 1.200</span></button>
+              <button data-load-pkg="video_conteudo" class="w-full text-left p-3 rounded-xl border pf-border-paper hover:border-red/30 transition flex justify-between"><span class="text-sm font-semibold">Conteúdo Mensal (8 vídeos: 4h cap. + 8h ed.)</span><span class="text-sm font-bold pf-text-paper">R$ 1.400</span></button>
               ${customPkgs.length ? `
-                <p class="text-xs font-bold uppercase text-indigo-500 pt-2">Meus Pacotes Salvos</p>
+                <p class="text-xs font-bold uppercase pf-text-paper-soft pt-2">Meus Pacotes Salvos</p>
                 ${customPkgs.map(cp => `
                   <div class="flex items-center gap-2">
-                    <button data-load-custom-pkg="${cp.id}" class="flex-1 text-left p-3 rounded-xl border border-indigo-500/30 hover:border-indigo-500 transition flex justify-between">
+                    <button data-load-custom-pkg="${cp.id}" class="flex-1 text-left p-3 rounded-xl border pf-border-paper hover:border-red/30 transition flex justify-between">
                       <span class="text-sm font-semibold">${PF.esc(cp.name)}</span>
-                      <span class="text-xs text-slate-500">${PF.esc(cp.category)}</span>
+                      <span class="text-xs pf-text-paper-soft">${PF.esc(cp.category)}</span>
                     </button>
-                    <button data-del-custom-pkg="${cp.id}" class="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-400 hover:text-rose-500" title="Excluir pacote"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                    <button data-del-custom-pkg="${cp.id}" class="p-2.5 rounded-xl border pf-border-paper pf-text-paper-soft hover:bg-red/10" title="Excluir pacote"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                   </div>
                 `).join('')}
               ` : ''}
@@ -833,6 +1009,22 @@
             { id: PF.uid(), type: 'captacao', label: 'Captação (1 visita / 4 vídeos)', qty: 2, unit: 'hora', unitPrice: 100 },
             { id: PF.uid(), type: 'edicao', label: 'Edição (4 vídeos)', qty: 5, unit: 'hora', unitPrice: 100, videoMode: true, videoCount: 4, videoHours: 1.25, presetId: 'custom' }
           ];
+          else if (k === 'video_reels') PF.state.quoteDraft.items = [
+            { id: PF.uid(), type: 'captacao', label: 'Captação (Reels)', qty: 1, unit: 'hora', unitPrice: 200 },
+            { id: PF.uid(), type: 'edicao', label: 'Edição (Reels)', qty: 1, unit: 'hora', unitPrice: 100, videoMode: true, videoCount: 1, videoHours: 1, presetId: 'custom' }
+          ];
+          else if (k === 'video_entrevista') PF.state.quoteDraft.items = [
+            { id: PF.uid(), type: 'captacao', label: 'Captação (Entrevista)', qty: 2, unit: 'hora', unitPrice: 200 },
+            { id: PF.uid(), type: 'edicao', label: 'Edição (Entrevista)', qty: 3, unit: 'hora', unitPrice: 100, videoMode: true, videoCount: 2, videoHours: 1.5, presetId: 'custom' }
+          ];
+          else if (k === 'video_evento') PF.state.quoteDraft.items = [
+            { id: PF.uid(), type: 'captacao', label: 'Captação (Evento)', qty: 4, unit: 'hora', unitPrice: 200 },
+            { id: PF.uid(), type: 'edicao', label: 'Edição (Evento)', qty: 6, unit: 'hora', unitPrice: 100, videoMode: true, videoCount: 4, videoHours: 1.5, presetId: 'custom' }
+          ];
+          else if (k === 'video_conteudo') PF.state.quoteDraft.items = [
+            { id: PF.uid(), type: 'captacao', label: 'Captação (Conteúdo Mensal)', qty: 4, unit: 'hora', unitPrice: 200 },
+            { id: PF.uid(), type: 'edicao', label: 'Edição (Conteúdo Mensal)', qty: 8, unit: 'hora', unitPrice: 100, videoMode: true, videoCount: 8, videoHours: 1, presetId: 'custom' }
+          ];
           PF.state.quoteDraft.deliverables = buildDefaultDeliverablesFromItems(PF.state.quoteDraft.items);
           PF.saveState(); PF.closeModal(); PF.toast('Pacote carregado!'); PF.render();
         }));
@@ -852,26 +1044,104 @@
         }));
       }));
 
+      // Modal dedicado: editar, excluir ou converter um orçamento existente
+      function openQuoteDetailModal(sq) {
+        if (!sq) return;
+        const kindLabel = sq.kind === 'pacote_mensal' ? 'Pacote mensal de vídeo' : sq.kind === 'video' ? 'Vídeo' : 'Orçamento padrão';
+        PF.openModal(`
+          <div class="p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="text-lg font-bold">Detalhes do Orçamento</h3>
+              <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-red/10 pf-text-paper-soft transition"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red/10 border border-red/20 pf-text-paper-soft">${kindLabel}</span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium pf-text-paper-soft mb-1">Cliente</label>
+                <input id="qd-detail-client" value="${PF.esc(sq.client || '')}" class="w-full px-3 py-2 rounded-lg pf-bg-surface border pf-border-paper text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium pf-text-paper-soft mb-1">Projeto</label>
+                <input id="qd-detail-project" value="${PF.esc(sq.project || '')}" class="w-full px-3 py-2 rounded-lg pf-bg-surface border pf-border-paper text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium pf-text-paper-soft mb-1">Valor (R$)</label>
+                <input id="qd-detail-total" type="number" step="0.01" min="0" value="${Number(sq.total || 0).toFixed(2)}" class="w-full px-3 py-2 rounded-lg pf-bg-surface border pf-border-paper text-sm tabular text-right" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium pf-text-paper-soft mb-1">Status</label>
+                <select id="qd-detail-status" class="w-full px-3 py-2 rounded-lg pf-bg-surface border pf-border-paper text-sm">
+                  <option value="Enviado" ${sq.status === 'Enviado' ? 'selected' : ''}>Enviado</option>
+                  <option value="Pago" ${sq.status === 'Pago' ? 'selected' : ''}>Pago</option>
+                  <option value="Cancelado" ${sq.status === 'Cancelado' ? 'selected' : ''}>Cancelado</option>
+                </select>
+              </div>
+            </div>
+            <p class="text-xs pf-text-paper-soft">Salvo em ${PF.fmtDateBR(sq.createdAt)}</p>
+            <div class="flex justify-end gap-2">
+              <button type="button" data-action="delete-quote-detail" data-quote-id="${sq.id}" class="px-4 py-2 rounded-lg border pf-border-paper pf-text-paper-soft hover:bg-red/10 text-xs font-semibold">Excluir</button>
+              <button type="button" data-action="save-quote-detail" data-quote-id="${sq.id}" class="px-5 py-2 rounded-lg pf-btn-red text-xs font-semibold">Salvar alterações</button>
+            </div>
+            <div class="border-t pf-border-paper pt-3 flex items-center justify-between gap-2">
+              <span class="text-xs pf-text-paper-soft">Converter em projeto?</span>
+              <button type="button" data-action="convert-quote-detail" data-quote-id="${sq.id}" class="px-4 py-2 rounded-lg pf-btn-red text-xs font-semibold transition">Criar projeto</button>
+            </div>
+          </div>
+        `);
+
+        document.getElementById('save-quote-detail')?.addEventListener('click', () => {
+          const id = document.getElementById('save-quote-detail').dataset.quoteId;
+          const sq2 = PF.state.savedQuotes.find(x => x.id === id);
+          if (!sq2) return;
+          sq2.client = document.getElementById('qd-detail-client').value || '';
+          sq2.project = document.getElementById('qd-detail-project').value || '';
+          sq2.total = Math.max(0, parseFloat(document.getElementById('qd-detail-total').value) || 0);
+          sq2.status = document.getElementById('qd-detail-status').value || 'Enviado';
+          sq2.updatedAt = new Date().toISOString();
+          PF.saveState(); PF.closeModal(); PF.toast('Orçamento atualizado!'); PF.render();
+        });
+
+        document.getElementById('delete-quote-detail')?.addEventListener('click', () => {
+          const id = document.getElementById('delete-quote-detail').dataset.quoteId;
+          if (!confirm('Excluir este orçamento?')) return;
+          PF.data.softDeleteItem(PF.state, 'savedQuotes', id);
+          PF.saveState(); PF.closeModal(); PF.toast('Orçamento excluído.'); PF.render();
+        });
+
+        document.querySelectorAll('[data-action="convert-quote-detail"]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.quoteId;
+            const sq2 = PF.state.savedQuotes.find(x => x.id === id);
+            if (!sq2) return;
+            sq2.status = 'Pago';
+            PF.saveState();
+            PF.closeModal();
+            PF.setTab('projects'); // abre a aba Projetos (criada na Etapa 2)
+            PF.toast('Marcado como pago — abra a aba Projetos para criar o projeto.');
+          });
+        });
+      }
+
       document.querySelectorAll('[data-action="open-ai-import-modal"]').forEach(btn => btn.addEventListener('click', () => {
         PF.openModal(`
           <div class="p-6 space-y-4">
             <div class="flex items-center justify-between">
               <h3 class="text-lg font-bold">Importar Orçamento da IA (JSON)</h3>
-              <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"><i data-lucide="x" class="w-5 h-5"></i></button>
+              <button type="button" data-close-modal class="p-1.5 rounded-lg hover:bg-red/10 pf-text-paper-soft transition"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button type="button" id="btn-copy-secretary-prompt" class="px-3 py-1.5 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-white text-xs font-semibold transition flex items-center gap-1.5">
+              <button type="button" id="btn-copy-secretary-prompt" class="px-3 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-xs font-semibold transition flex items-center gap-1.5">
                 <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar Prompt Secretária
               </button>
-              <button type="button" id="btn-copy-schema-json" class="px-3 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-xs font-semibold transition flex items-center gap-1.5">
+              <button type="button" id="btn-copy-schema-json" class="px-3 py-1.5 rounded-lg pf-bg-surface border pf-border-paper pf-text-paper-soft hover:bg-red/10 hover:text-white text-xs font-semibold transition flex items-center gap-1.5">
                 <i data-lucide="braces" class="w-3.5 h-3.5"></i> Copiar Schema JSON
               </button>
             </div>
-            <textarea id="ai-json-input" rows="8" placeholder='{"client":"João","project":"Ensaio","projectStart":"2026-12-30","items":[{"type":"captacao","label":"Captação","qty":2,"unit":"hora","unitPrice":200}]}' class="w-full p-3 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs font-mono"></textarea>
-            <p id="ai-json-feedback" class="text-xs text-slate-500"></p>
+            <textarea id="ai-json-input" rows="8" placeholder='{"client":"João","project":"Ensaio","projectStart":"2026-12-30","items":[{"type":"captacao","label":"Captação","qty":2,"unit":"hora","unitPrice":200}]}' class="w-full p-3 rounded-xl pf-bg-surface border pf-border-paper text-xs font-mono"></textarea>
+            <p id="ai-json-feedback" class="text-xs pf-text-paper-soft"></p>
             <div class="flex justify-end gap-2">
-              <button type="button" data-close-modal class="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-sm">Cancelar</button>
-              <button id="btn-apply-ai-json" class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold">Preencher</button>
+              <button type="button" data-close-modal class="px-4 py-2 rounded-xl border pf-border-paper text-sm pf-text-paper-soft">Cancelar</button>
+              <button id="btn-apply-ai-json" class="px-5 py-2 rounded-xl pf-btn-red text-sm font-semibold">Preencher</button>
             </div>
           </div>
         `);
@@ -973,12 +1243,18 @@
           period ? `Data do projeto: ${period}` : '',
           ``,
           `*Escopo:*`,
-          ...q.items.map(it => {
+          ...q.items.filter(it => !(q.rentalMode === 'hide' && it.type === 'equipamento')).map(it => {
+            const m = map.get(it.id) || { effectiveQty: it.qty, effectiveLine: it.qty * it.unitPrice };
+            if (it.hideUnitPrice) {
+              if (it.type === 'edicao' && it.videoMode) {
+                return `• ${it.label} (${m.effectiveQty}h)`;
+              }
+              return `• ${it.label} (${m.effectiveQty} ${it.unit})`;
+            }
             if (it.type === 'equipamento') {
               const v = t.servicesSub * ((Number(it.equipPct) || 0) / 100);
               return `• ${it.label} (${it.equipPct}% sobre serviços) = ${PF.fmtBRL(v)}`;
             }
-            const m = map.get(it.id) || { effectiveQty: it.qty, effectiveLine: it.qty * it.unitPrice };
             if (it.type === 'edicao' && it.videoMode) {
               return `• ${it.label} (${it.videoCount} vídeo(s) × ${fmtHours(it.videoHours)} = ${fmtHours(m.effectiveQty)} × ${PF.fmtBRL(it.unitPrice)}/h) = ${PF.fmtBRL(m.effectiveLine)}`;
             }
@@ -986,14 +1262,14 @@
           }),
           ``,
           t.editValueDisc > 0 ? `Benefício parceria (-50% edição): -${PF.fmtBRL(t.editValueDisc)}` : '',
-          t.editScopeDisc > 0 ? `Escopo reduzido (-50% tempo edição): -${PF.fmtBRL(t.editScopeDisc)}` : '',
-          t.capDisc > 0 ? `Desconto captação (-50%): -${PF.fmtBRL(t.capDisc)}` : '',
-          t.transDisc > 0 ? `Cortesia no transporte: -${PF.fmtBRL(t.transDisc)}` : '',
-          t.totalDiscount > 0 ? `Subtotal: ${PF.fmtBRL(t.grossSubtotal)}\nDesconto total: -${PF.fmtBRL(t.totalDiscount)}` : '',
+          `Subtotal: ${PF.fmtBRL(t.grossSubtotal)}`,
+          t.totalDiscount > 0 ? `Desconto total: -${PF.fmtBRL(t.totalDiscount)}` : '',
           `*Investimento total: ${PF.fmtBRL(t.total)}*`,
-          `Sinal para reservar data (50%): ${PF.fmtBRL(t.signal50)}`,
-          `Saldo na entrega (50%): ${PF.fmtBRL(t.balance50)}`,
-          q.notes ? `\n${q.notes}` : ''
+          `Sinal 50%: ${PF.fmtBRL(t.signal50)}`,
+          `Saldo 50%: ${PF.fmtBRL(t.balance50)}`,
+          ``,
+          `Entrega em até 7 dias úteis após aprovação. Sinal de 50% para início.`,
+          q.notes ? `${q.notes}` : ''
         ].filter(Boolean);
         PF.copyText(lines.join('\n'));
       }));
@@ -1006,7 +1282,7 @@
           sq.client === q.client && sq.project === q.project && sq.total === t.total && sq.createdAt === PF.todayISO()
         );
         if (jaExiste) { PF.toast('Orçamento duplicado ignorado.'); PF.render(); return; }
-        PF.data.createItem(PF.state, 'savedQuotes', { id: PF.uid(), client: q.client, project: q.project, total: t.total, createdAt: PF.todayISO(), status: 'Enviado', updatedAt: new Date().toISOString(), deletedAt: null });
+        PF.data.createItem(PF.state, 'savedQuotes', { id: PF.uid(), client: q.client, project: q.project, total: t.total, createdAt: PF.todayISO(), status: 'Enviado', kind: detectPackageKind(q), updatedAt: new Date().toISOString(), deletedAt: null });
         PF.saveState(); PF.toast('Orçamento salvo!'); PF.render();
       }));
 
@@ -1028,6 +1304,22 @@
         if (aEl) { aEl.value = sq.total.toFixed(2); aEl.dispatchEvent(new Event('input')); }
         PF.toast('Preenchido na Entrada! Agora confirme a distribuição.');
       }));
+
+      document.querySelectorAll('[data-action="open-quote-detail"]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const sq = PF.state.savedQuotes.find(x => x.id === btn.dataset.quoteId);
+          if (sq) openQuoteDetailModal(sq);
+        });
+      });
+
+      // Se a aba Projetos solicitou abertura de orçamento, abre o modal de detalhes
+      const openQuoteId = PF.state._openQuoteId;
+      if (openQuoteId) {
+        PF.state._openQuoteId = null;
+        PF.saveState();
+        const sq = PF.state.savedQuotes.find(x => x.id === openQuoteId);
+        if (sq) openQuoteDetailModal(sq);
+      }
     }
   });
 })();

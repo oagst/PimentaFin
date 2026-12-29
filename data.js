@@ -14,7 +14,7 @@
 (() => {
   const STORAGE_KEY = 'pimentafin_v2_state';
 
-  const DATA_COLLECTIONS = ['incomes', 'exits', 'savedQuotes', 'bills', 'debts', 'receivables'];
+  const DATA_COLLECTIONS = ['incomes', 'exits', 'savedQuotes', 'bills', 'debts', 'receivables', 'projects', 'cardItems', 'statementItems', 'cardInstallments', 'shoppingList'];
 
   function uid() {
     return 'id_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -65,9 +65,9 @@
     return state;
   }
 
-  function loadState() {
+  function loadState(key = STORAGE_KEY) {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(key);
       if (raw) {
         const p = JSON.parse(raw);
         if (p && typeof p === 'object') return normalizeState(p);
@@ -76,9 +76,9 @@
     return null;
   }
 
-  function saveState(state) {
+  function saveState(state, key = STORAGE_KEY) {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(key, JSON.stringify(state));
     } catch {}
   }
 

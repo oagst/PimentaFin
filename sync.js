@@ -162,7 +162,7 @@
     button = document.createElement('button');
     button.type = 'button';
     button.id = 'btn-google';
-    button.className = 'px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-orange-500 text-white';
+    button.className = 'px-3 py-2 rounded-xl text-xs font-semibold pf-btn-red pf-shadow-hard';
     button.addEventListener('click', () => {
       if (user) { PF.firebase.logout(); return; }
       PF.firebase.login().catch((e) => {

@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pimenta Fin — Organização Financeira & Orçamentos</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2c-3.9 0-7 2.1-7 6 0 2.8 1.7 5.2 4 6.3L9 16l2 2 5-5 5 5 2-2-3-2.3c2.3-1.1 4-3.5 4-6.3 0-3.9-3.1-6-7-6z' fill='%23E30613'/%3E%3Cpath d='M16 22c-2.2 0-4-1.8-4-4 0-1.1.5-2 1.3-2.6l-2-2-1-1 3-3 3 3-1 1 2 2c-.8.6-1.3 1.5-1.3 2.6 0 2.2-1.8 4-4 4z' fill='%23171412'/%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -13,7 +14,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Anton&family=Archivo:wght@400;500;600;700&family=Caveat&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -26,6 +27,52 @@
   </script>
   <style>
     html, body { font-family: 'Inter', system-ui, sans-serif; }
+
+    /* === Tokens de identidade PimentaFin (--pf-*) === */
+    :root {
+      --pf-ink: #0A0A0A;
+      --pf-surface: #171412;
+      --pf-surface2: #201B17;
+      --pf-paper: #F2EFE9;
+      --pf-paper-soft: #F5EFE6;
+      --pf-red: #E30613;
+      --pf-red-active: #FF0A2E;
+      --pf-red-dark: #4A0E18;
+      --pf-emerald: #2FBF71;
+      --pf-orange: #FF6B1A;
+      --pf-purple: #8B5CF6;
+      --pf-gray: #8A8580;
+      --pf-gray-soft: #B4AEA5;
+      --pf-line: rgba(242,239,233,0.18);
+      --pf-line-strong: rgba(242,239,233,0.42);
+      --pf-font-display: 'Archivo Black', 'Anton', 'Archivo', system-ui, sans-serif;
+      --pf-font-body: 'Inter', system-ui, sans-serif;
+      --pf-font-accent: 'Caveat', system-ui, sans-serif;
+      --pf-touch: 44px;
+    }
+    /* A identidade é escura por padrão: papel continua claro em qualquer tema
+       configurado pelo sistema operacional ou pelo atributo data-theme. */
+
+    /* Toque mínimo 44px em mobile (botões e inputs interativos) */
+    button, [role="button"], a, input, select, textarea {
+      min-height: var(--pf-touch);
+      min-width: var(--pf-touch);
+    }
+
+    /* Doodle pontual — respeita prefers-reduced-motion */
+    @media (prefers-reduced-motion: no-preference) {
+      .pf-doodle {
+        animation: pf-doodle 6s ease-in-out infinite alternate;
+      }
+      @keyframes pf-doodle {
+        from { transform: rotate(-1deg) translateY(0); }
+        to { transform: rotate(1deg) translateY(-2px); }
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .pf-doodle, * { animation: none !important; transition: none !important; }
+    }
+
     .tabular { font-variant-numeric: tabular-nums; }
     ::-webkit-scrollbar { width: 6px; height: 6px; }
     ::-webkit-scrollbar-track { background: transparent; }
@@ -55,34 +102,117 @@
     .squircle-sm, .squircle-md, .squircle-lg, .squircle-xl {
       -webkit-font-smoothing: antialiased;
     }
+
+    /* Utilitários de identidade com prioridade sobre utilitários Tailwind
+       residuais, inclusive variantes dark: aplicadas por engano. */
+    .pf-bg-ink { background-color: var(--pf-ink) !important; color: var(--pf-paper) !important; }
+    .pf-bg-surface { background-color: var(--pf-surface) !important; color: var(--pf-paper) !important; }
+    .pf-bg-surface2 { background-color: var(--pf-surface2) !important; color: var(--pf-paper) !important; }
+    .pf-bg-red { background-color: var(--pf-red) !important; color: var(--pf-paper) !important; }
+    .pf-text-paper { color: var(--pf-paper) !important; }
+    .pf-text-paper-soft { color: var(--pf-paper-soft) !important; }
+    .pf-text-red { color: var(--pf-red) !important; }
+    .pf-border-paper { border-color: var(--pf-line) !important; }
+    .pf-shadow-hard { box-shadow: 6px 6px 0 #000; }
+
+    .pf-btn-red {
+      background-color: var(--pf-red) !important;
+      border: 1px solid var(--pf-red) !important;
+      color: #FFFFFF !important;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-weight: 700;
+      transition: background-color .16s ease, transform .16s ease;
+    }
+    .pf-btn-red:hover { background-color: var(--pf-red-active) !important; }
+    .pf-btn-red:focus-visible { outline: 2px solid var(--pf-paper); outline-offset: 3px; }
+
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid var(--pf-line);
+      color: var(--pf-paper);
+    }
+    .btn-ghost:hover { background: var(--pf-paper); color: var(--pf-ink); }
+
+    .tag-a {
+      display: inline-flex; align-items: center; gap: 6px;
+      border: 1px solid var(--pf-purple);
+      color: var(--pf-purple);
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .tag-b {
+      display: inline-flex; align-items: center; gap: 6px;
+      border: 1px solid var(--pf-orange);
+      color: var(--pf-orange);
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 0.76rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .pf-input {
+      background-color: var(--pf-surface);
+      border: 1px solid rgba(242,239,233,0.15);
+      color: var(--pf-paper);
+    }
+    .pf-input::placeholder { color: rgba(242,239,233,0.68); }
+    input:not([type="checkbox"]):not([type="radio"]), select, textarea {
+      color: var(--pf-paper);
+      color-scheme: dark;
+    }
+    input::placeholder, textarea::placeholder { color: var(--pf-gray-soft); opacity: 1; }
+    .pf-input:focus { outline: none; border-color: var(--pf-red); ring: 2px solid var(--pf-red); }
+
+    .text-pf-red { color: var(--pf-red); }
+    .bg-pf-red\/30 { background-color: rgba(227,6,19,0.3); }
+    .border-pf-red\/30 { border-color: rgba(227,6,19,0.3); }
+    .bg-red\/10 { background-color: rgba(227,6,19,0.1); }
   </style>
 </head>
-<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 min-h-screen antialiased selection:bg-amber-500/30">
+<body class="pf-bg-ink pf-text-paper min-h-screen antialiased selection:bg-pf-red/30">
+    <!-- símbolo da pimenta (doodle) reutilizável -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <defs>
+        <symbol id="pepper" viewBox="0 0 100 100">
+          <path d="M62 14 C58 8 66 4 72 8 C76 11 74 17 68 18" fill="none" stroke="#2FBF71" stroke-width="5" stroke-linecap="round"/>
+          <path d="M52 20 C66 16 78 24 76 38 C74 56 58 78 34 90 C27 93 20 88 24 81 C34 64 40 44 44 30 C46 24 48 21 52 20 Z" fill="#E30613" stroke="currentColor" stroke-width="3.5" stroke-linejoin="round"/>
+          <path d="M50 30 C58 44 52 62 38 76" fill="none" stroke="#F5EFE6" stroke-width="4" stroke-linecap="round" opacity=".85"/>
+          <path d="M44 24 C52 20 62 21 68 27" fill="none" stroke="#2FBF71" stroke-width="5" stroke-linecap="round"/>
+        </symbol>
+      </defs>
+    </svg>
   <div class="flex min-h-screen">
     <!-- Sidebar Desktop -->
-    <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 border-r border-slate-200 dark:border-slate-800/80 bg-white dark:bg-slate-900/95 z-30">
-      <div class="flex items-center gap-3 px-5 h-16 border-b border-slate-200 dark:border-slate-800/80">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shadow-lg shadow-orange-500/20 shrink-0">
+    <aside class="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 lg:left-0 lg:top-0 border-r pf-border-paper pf-bg-surface z-30">
+      <div class="flex items-center gap-3 px-5 h-16 border-b pf-border-paper pf-bg-surface">
+        <div class="w-9 h-9 rounded-xl pf-bg-red flex items-center justify-center shrink-0">
           <i data-lucide="clapperboard" class="w-5 h-5 text-white"></i>
         </div>
         <div class="min-w-0">
-          <span class="font-bold tracking-tight text-base leading-none block truncate">Pimenta<span class="text-orange-500">Fin</span></span>
-          <span class="text-[11px] text-slate-500 dark:text-slate-400">Pessoal + Audiovisual</span>
+          <span class="font-bold tracking-tight text-base leading-none block truncate pf-text-paper">Pimenta<span class="pf-text-red">Fin</span></span>
+          <span class="text-[11px] pf-text-paper-soft">Pessoal + Audiovisual</span>
         </div>
       </div>
 
       <nav id="desktop-nav" class="flex-1 px-3 py-4 space-y-1"></nav>
 
-      <div class="p-4 border-t border-slate-200 dark:border-slate-800/80 space-y-2">
-        <button id="btn-new-income-sidebar" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-sm transition shadow-lg shadow-emerald-500/20">
+      <div class="p-4 border-t pf-border-paper pf-bg-surface space-y-2">
+        <button id="btn-new-income-sidebar" class="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl pf-btn-red pf-shadow-hard font-semibold text-sm transition">
           <i data-lucide="arrow-down-left" class="w-4 h-4"></i>
           Lançar Entrada (1/3)
         </button>
         <div class="flex items-center gap-2">
-          <button id="btn-backup-sidebar" class="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border border-slate-200 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 transition">
+          <button id="btn-backup-sidebar" class="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg border pf-border-paper pf-bg-surface hover:bg-red/10 text-xs font-medium pf-text-paper transition">
             <i data-lucide="database" class="w-3.5 h-3.5"></i> Backup
           </button>
-          <button id="btn-theme-sidebar" class="p-2 rounded-lg border border-slate-200 dark:border-slate-700/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition" title="Alternar tema">
+          <button id="btn-theme-sidebar" class="p-2 rounded-lg border pf-border-paper pf-bg-surface hover:bg-red/10 pf-text-paper transition" title="Alternar tema">
             <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
             <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
           </button>
@@ -93,31 +223,37 @@
     <!-- Main Column -->
     <div class="flex-1 flex flex-col lg:pl-64 min-w-0 pb-20 lg:pb-6">
       <!-- Top Bar -->
-      <header class="sticky top-0 z-20 h-16 border-b border-slate-200 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md flex items-center justify-between gap-3 px-4 sm:px-6">
+      <header class="sticky top-0 z-20 h-16 border-b pf-border-paper pf-bg-surface flex items-center justify-between gap-3 px-4 sm:px-6">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="lg:hidden w-8 h-8 rounded-lg bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center shrink-0">
+          <div class="lg:hidden w-8 h-8 rounded-xl pf-bg-red flex items-center justify-center shrink-0">
             <i data-lucide="clapperboard" class="w-4 h-4 text-white"></i>
           </div>
-          <div class="min-w-0">
-            <h1 id="page-title" class="font-bold text-base sm:text-lg truncate">Painel & Caixinhas</h1>
-            <p id="page-subtitle" class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate">Nubank (Pessoal) + Inter (Pimenta Audiovisual)</p>
+          <div class="min-w-0 flex flex-col gap-0.5">
+            <div class="flex items-center gap-2">
+              <svg class="w-5 h-5 shrink-0 pf-text-red" viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M16 2c-3.9 0-7 2.1-7 6 0 2.8 1.7 5.2 4 6.3L9 16l2 2 5-5 5 5 2-2-3-2.3c2.3-1.1 4-3.5 4-6.3 0-3.9-3.1-6-7-6z" fill="var(--pf-red)" />
+                <path d="M16 22c-2.2 0-4-1.8-4-4 0-1.1.5-2 1.3-2.6l-2-2-1-1 3-3 3 3-1 1 2 2c-.8.6-1.3 1.5-1.3 2.6 0 2.2-1.8 4-4 4z" fill="var(--pf-surface)" />
+              </svg>
+              <h1 id="page-title" class="font-bold text-base sm:text-lg truncate uppercase tracking-tight pf-text-paper" style="font-family:var(--pf-font-display);">Painel &amp; Caixinhas</h1>
+            </div>
+            <p id="page-subtitle" class="text-[11px] sm:text-xs pf-text-paper-soft truncate">Nubank (Pessoal) + Inter (Pimenta Audiovisual)</p>
           </div>
         </div>
 
         <div class="flex items-center gap-2 shrink-0">
-          <button id="btn-new-income-mobile" class="hidden sm:inline-flex lg:hidden items-center gap-1.5 py-2 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-semibold text-xs transition">
+          <button id="btn-new-income-mobile" class="hidden sm:inline-flex lg:hidden items-center gap-1.5 py-2 px-3 rounded-xl pf-btn-red pf-shadow-hard font-semibold text-xs transition">
             <i data-lucide="plus" class="w-4 h-4"></i> Entrada
           </button>
-          <button id="btn-backup-mobile" class="lg:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition" title="Backup">
+          <button id="btn-backup-mobile" class="lg:hidden p-2 rounded-xl border pf-border-paper pf-bg-surface hover:bg-red/10 pf-text-paper transition" title="Backup">
             <i data-lucide="database" class="w-4 h-4"></i>
           </button>
-          <button id="btn-theme-mobile" class="lg:hidden p-2 rounded-xl border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition" title="Tema">
+          <button id="btn-theme-mobile" class="lg:hidden p-2 rounded-xl border pf-border-paper pf-bg-surface hover:bg-red/10 pf-text-paper transition" title="Tema">
             <i data-lucide="sun" class="w-4 h-4 hidden dark:block"></i>
             <i data-lucide="moon" class="w-4 h-4 block dark:hidden"></i>
           </button>
-          <span id="sync-status" title="Sincronizacao Supabase" class="px-2 py-1 rounded text-[10px] font-medium border bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50">Sincronizado</span>
-          <span id="sync-rev" title="Revisao de sincronizacao (incrementa a cada pull/push)" class="px-2 py-1 rounded text-[10px] font-medium border bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400 border-slate-300 dark:border-slate-600 ml-1">#0</span>
-          <button id="btn-clear-cache" title="Limpar cache local e recarregar" class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition" onclick="PF.sync && PF.sync.clearLocalCache ? PF.sync.clearLocalCache() : null">
+          <span id="sync-status" title="Sincronizacao Firebase" class="px-2 py-1 rounded text-[10px] font-medium border border-pf-red/30 pf-bg-red text-pf-red">Sincronizado</span>
+          <span id="sync-rev" title="Revisao de sincronizacao (incrementa a cada pull/push)" class="px-2 py-1 rounded text-[10px] font-medium border pf-border-paper pf-bg-surface pf-text-paper ml-1">#0</span>
+          <button id="btn-clear-cache" title="Limpar cache local e recarregar" class="p-1.5 rounded-lg border pf-border-paper pf-bg-surface hover:bg-red/10 pf-text-paper transition" onclick="PF.sync && PF.sync.clearLocalCache ? PF.sync.clearLocalCache() : null">
             <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
           </button>
         </div>
@@ -127,12 +263,12 @@
     </div>
 
     <!-- Mobile Bottom Nav -->
-    <nav id="mobile-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md grid grid-cols-6 px-1 overflow-x-auto scrollbar-hide"></nav>
+    <nav id="mobile-nav" class="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 border-t pf-border-paper pf-bg-surface grid grid-cols-6 px-1 overflow-x-auto scrollbar-hide"></nav>
   </div>
 
   <!-- Modal -->
-  <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/65 modal-backdrop">
-    <div id="modal-card" class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl fade-in"></div>
+  <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-pf-ink/80 modal-backdrop">
+    <div id="modal-card" class="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl pf-bg-surface border pf-border-paper shadow-2xl fade-in"></div>
   </div>
 
   <!-- Toast -->
@@ -148,6 +284,8 @@
   <script src="debts.js"></script>
   <script src="research.js"></script>
   <script src="quotes.js"></script>
+  <script src="projects.js"></script>
+<script src="import.js"></script>
   <script src="sync.js"></script>
   <script>
     PF.init();

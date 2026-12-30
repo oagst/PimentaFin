@@ -614,6 +614,7 @@
           const lpId = fd.get('simLpId') || '';
           const qty = Math.max(1, parseInt(fd.get('simQty'), 10) || 1);
           const freq = fd.get('simFreq') || 'dia';
+          const lps = localPricesOfArea(researchState.activeArea);
           const lp = lps.find(x => x.id === lpId);
           if (!lp) { simResult.innerHTML = '<p class="text-[10px] pf-text-red">Item não encontrado.</p>'; return; }
           const mult = freqMultiplier(freq);
@@ -707,7 +708,10 @@
             const selected = lps.filter(lp => checked.includes(lp.id));
             if (selected.length === 0) { PF.toast('Selecione ao menos um item.', 'error'); return; }
             const total = selected.reduce((s, lp) => s + localItemMonthly(lp), 0);
+            let novos = 0;
             selected.forEach(lp => {
+              const refId = 'local_' + researchState.activeArea + '_' + lp.id;
+              if (PF.state.bills.some(b => b.source === 'research' && b.researchRefId === refId)) return;
               PF.state.bills.push({
                 id: PF.uid(),
                 name: `Local: ${lp.item} (${lp.store})`,
@@ -717,14 +721,16 @@
                 recurring: false,
                 paid: false,
                 source: 'research',
-                researchRefId: 'local_' + researchState.activeArea + '_' + lp.id,
+                researchRefId: refId,
                 note: `Preço local: ${lp.qtd || lp.qty}x/${lp.freq} • ${fmtBRL(Number(lp.price))}`,
               });
+              novos++;
             });
+            if (novos === 0) { PF.toast('Todos os itens selecionados já foram lançados.'); return; }
             PF.saveState();
             PF.closeModal();
             PF.render();
-            PF.toast(`Lançado ${selected.length} item(ns): ${fmtBRL(Number(total.toFixed(2)))}`);
+            PF.toast(`Lançado ${novos} item(ns): ${fmtBRL(Number(total.toFixed(2)))}`);
           });
         });
       });

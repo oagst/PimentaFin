@@ -184,6 +184,7 @@
     if (!isAuthenticated()) {
       return { ok: false, error: 'Faça login com o Google para importar nesta conta.' };
     }
+    const state = PF.state;
 
     const items = json.items || [];
     let applied = 0;
